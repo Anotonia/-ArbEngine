@@ -1,0 +1,66 @@
+{
+  "fixture": "synthetic_loopback",
+  "blocks": 20,
+  "heads_polled": 21,
+  "replay_decisions_equal": true,
+  "candidates": 10,
+  "first_modeled_candidate": {
+    "evm_simulated": false,
+    "executable": false,
+    "gross_raw": "29206380961483416081",
+    "input_raw": "100000000000000000000",
+    "legs": [
+      {
+        "input_raw": "100000000000000000000",
+        "output_raw": "129603539263",
+        "pool": "0x2222222222222222222222222222222222222222",
+        "token_in": "0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2",
+        "token_out": "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48"
+      },
+      {
+        "input_raw": "129603539263",
+        "output_raw": "129206380961483416081",
+        "pool": "0x1111111111111111111111111111111111111111",
+        "token_in": "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48",
+        "token_out": "0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2"
+      }
+    ],
+    "net_raw": "29196005961483415958",
+    "output_raw": "129206380961483416081",
+    "realized_pnl": null
+  },
+  "rpc_requests_by_method": {
+    "eth_chainId": 1,
+    "eth_getBlockByNumber": 41,
+    "eth_call": 120
+  },
+  "rpc_provider_handling_ns": {
+    "min": 2577,
+    "median": 7286.5,
+    "max": 368263
+  },
+  "snapshot_acquisition_ns": {
+    "min": 915222,
+    "median": 1175047.5,
+    "max": 5545931
+  },
+  "observation_age_ms": {
+    "min": 1844,
+    "median": 11133.0,
+    "max": 20409
+  },
+  "shadow_core_ns": {
+    "min": 7978,
+    "median": 9322.5,
+    "max": 103126
+  },
+  "replay_core_ns": {
+    "min": 1507,
+    "median": 1649.0,
+    "max": 39852
+  },
+  "shadow_wall_ns": 449355529,
+  "replay_wall_ns": 9510761,
+  "execution_enabled": false,
+  "realized_pnl": null
+}

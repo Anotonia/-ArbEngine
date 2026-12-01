@@ -13,8 +13,8 @@ mkdir -p "$evidence_dir"
 {
   date -u +%FT%TZ
   uname -smr
-  if command -v lscpu >/dev/null 2>&1; then
-    LC_ALL=C lscpu | awk -F: '/^Model name:/ { print "CPU:" $2 }'
+  if [[ -r /proc/cpuinfo ]]; then
+    awk -F: '/^model name[[:space:]]*:/ { print "CPU:" $2; exit }' /proc/cpuinfo
   elif [[ $(uname -s) == Darwin ]]; then
     sysctl -n machdep.cpu.brand_string
   fi

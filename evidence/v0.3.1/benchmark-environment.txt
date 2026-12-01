@@ -1,0 +1,12 @@
+2026-12-01T11:12:55Z
+Linux 6.18.64 x86_64
+CPU: Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz
+g++ (Debian 14.2.0-19) 14.2.0
+Copyright (C) 2024 Free Software Foundation, Inc.
+This is free software; see the source for copying conditions.  There is NO
+warranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+
+Commit 6fd60f05a40dce6149c5e4159b632c393893a29c
+Working tree includes changes relative to the commit.
+401fdfc67502deb9d26bf112fea5713fb98db2eb223e26f20d64c0a8b08f79a2  build-release/arbengine
+Timing scope: synthetic local route computation; excludes RPC and shadow replay.

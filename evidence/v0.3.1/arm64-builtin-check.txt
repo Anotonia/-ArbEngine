@@ -1,0 +1,2 @@
+Clang 19 frontend accepted unsigned 128-bit checked multiplication and addition for arm64-apple-darwin, 0 diagnostics.
+LLVM 19 AArch64 emitted Apple M1 assembly for i128 unsigned multiply/add overflow intrinsics.
