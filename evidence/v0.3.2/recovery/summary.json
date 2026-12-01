@@ -1,0 +1,52 @@
+{
+  "binary_sha256": "4717691710b1fc592b24c31789c3daf2941bf1877ed648e334d79dbf0d51cc6f",
+  "blocks": 20,
+  "candidates": 10,
+  "capture_paths": {
+    "backfill": 5,
+    "poll": 14,
+    "websocket_hint": 1
+  },
+  "evidence": "synthetic_loopback",
+  "execution_enabled": false,
+  "feed_events": {
+    "backfill": 2,
+    "rpc_retry": 1,
+    "ws_fallback": 1,
+    "ws_reconnected": 1
+  },
+  "head_polls": 17,
+  "http_methods": {
+    "eth_call": 126,
+    "eth_chainId": 2,
+    "eth_getBlockByNumber": 47
+  },
+  "http_rejections": [
+    [
+      [
+        "batch",
+        "0x000000000000000000000000000000000000000000000000000000000004b300"
+      ],
+      503
+    ]
+  ],
+  "realized_pnl": null,
+  "recovery_ns": [
+    1693593,
+    1255548
+  ],
+  "replay_decisions_equal": true,
+  "replay_wall_ns": 11281443,
+  "shadow_core_ns": {
+    "max": 26229,
+    "median": 4642.0,
+    "min": 771
+  },
+  "shadow_wall_ns": 530043735,
+  "snapshot_acquisition_ns": {
+    "max": 2382754,
+    "median": 594830.0,
+    "min": 190535
+  },
+  "ws_subscriptions": 2
+}

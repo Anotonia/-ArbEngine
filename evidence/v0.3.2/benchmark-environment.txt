@@ -1,0 +1,12 @@
+2026-12-01T16:34:56Z
+Linux 6.18.64 x86_64
+CPU: AMD EPYC 9V45 96-Core Processor
+g++ (Debian 14.2.0-19) 14.2.0
+Copyright (C) 2024 Free Software Foundation, Inc.
+This is free software; see the source for copying conditions.  There is NO
+warranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+
+Commit 746e679420a6c38d3b3ed82aa5dd6db98d8ac438
+Working tree includes changes relative to the commit.
+4717691710b1fc592b24c31789c3daf2941bf1877ed648e334d79dbf0d51cc6f  build-v032-release/arbengine
+Timing scope: synthetic local route computation; excludes RPC and shadow replay.
