@@ -1,0 +1,2 @@
+PASS: stress-h1-s50-d0.jsonl: all 180 stress origins match standard replay decisions
+PASS: stress-h1-s50-d250.jsonl: all 180 stress origins match standard replay decisions

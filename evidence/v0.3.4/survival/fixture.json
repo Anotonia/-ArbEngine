@@ -1,0 +1,11 @@
+{
+  "dataset": "generated_synthetic_block_end_snapshots",
+  "archive_sha256": "f3fe44eba2b2a68d2f416f5dea3506d7654f9837d7ae9eb458829bde2fc9a029",
+  "blocks": 240,
+  "block_interval_ms": 12000,
+  "max_observation_delay_ms": 11920,
+  "max_adjacent_fee_shift_bps": 1200,
+  "actual_market_data": false,
+  "execution_enabled": false,
+  "realized_pnl": null
+}
