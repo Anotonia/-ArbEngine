@@ -20,7 +20,7 @@ JSONCPP_LIBS := $(SYSTEM_JSONCPP)
 endif
 endif
 
-ENGINE_SOURCES := src/main.cpp src/rpc.cpp src/shadow_runtime.cpp src/shadow_execution.cpp
+ENGINE_SOURCES := src/main.cpp src/rpc.cpp src/shadow_capture.cpp src/shadow_runtime.cpp src/shadow_execution.cpp src/ws_heads.cpp
 ENGINE_OBJECTS := $(ENGINE_SOURCES:%.cpp=$(BUILD_DIR)/%.o)
 CORE_OBJECT := $(BUILD_DIR)/src/amount.o
 TEST_OBJECT := $(BUILD_DIR)/tests/test.o
@@ -51,6 +51,7 @@ check: all
 	$(BUILD_DIR)/shadow_execution_tests
 	$(PYTHON) tests/test_quote_reference.py $(BUILD_DIR)/arb_tests
 	$(PYTHON) tests/test_live.py $(BUILD_DIR)/arbengine
+	$(PYTHON) tests/test_recovery.py $(BUILD_DIR)/arbengine
 	$(PYTHON) tests/test_evolution.py
 
 evidence: check

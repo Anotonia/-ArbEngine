@@ -1,6 +1,6 @@
-# ArbEngine v0.3.1-rc.1
+# ArbEngine v0.3.2-rc.1
 
-C++20 read-only Ethereum V2 arbitrage research engine. This iteration adds block-hash-anchored pool snapshots, exact integer quotes, deterministic shadow intents, snapshot replay, and chronological policy evaluation. The repository history preserves the imported C++ v0.3.0 at tag `v0.3.0`.
+C++20 read-only Ethereum V2 arbitrage research engine. This iteration adds bounded HTTP recovery and optional WebSocket newHeads wakeups to the block-hash-anchored snapshot, exact quoting, shadow intent, replay and policy-evaluation pipeline. The repository history preserves the imported C++ v0.3.0 at tag `v0.3.0`.
 
 ## Build and verify
 
@@ -41,7 +41,21 @@ python3 tools/evolve.py --engine build/arbengine \
   --config fixtures/ethereum-weth-usdc-v2.json --archive market-blocks.jsonl
 ```
 
-Each capture creates a new archive with owner-only permissions. Each accepted row anchors pool token ordering and V2 reserves to the same header hash. The adapter rereads the canonical header before admission. Gaps, conflicting heads, stale data and unusable RPC responses terminate the run with a nonzero exit. Existing archive rows remain available for diagnosis and replay. A new run starts from a newly verified snapshot. The current feed polls the head and reads full snapshots. WebSocket logs, automated backfill and resynchronization are tracked separately.
+Each capture creates a new archive with owner-only permissions. Each accepted row anchors pool token ordering and V2 reserves to the same header hash. The adapter rereads the canonical header before admission. The default capture stops on gaps and RPC errors. Conflicting heads, stale data, chain ID mismatches and invalid RPC payloads also stop recovery-enabled runs. Existing rows remain available for diagnosis and replay.
+
+### Recover from a short interruption
+
+Configure `ARBENGINE_WS_URL` to an optional WSS Ethereum newHeads endpoint. HTTP continues to establish chain identity, canonical headers and coherent reserves. A notification wakes the HTTP reader. A quiet or interrupted WebSocket falls back to HTTP polling while the client reconnects. WebSocket support requires libcurl headers ≥ 7.86 and a WebSocket-enabled runtime.
+
+```sh
+./build/arbengine --mode shadow --config fixtures/ethereum-weth-usdc-v2.json \
+  --archive recovered-market.jsonl --blocks 100 --poll-ms 500 --timeout-ms 1800000 \
+  --max-backfill 2 --rpc-retries 3 > recovered-shadow.jsonl
+```
+
+- `--max-backfill` allows 0–32 missing heights. The reader verifies parent hashes through the current tip, obtains selected reserves at their block hashes, and rechecks the tip before publishing the recovered rows. Capture still enforces the configured `MaxAgeMS`.
+- `--rpc-retries` allows 0–10 consecutive retries for temporary HTTP or transport errors. The next attempt revalidates the chain ID and repeats the read from the last accepted block. The archive never receives an incomplete range from a failed RPC attempt.
+- Live output adds `capture_path` and `shadow_feed` records for backfill, retry, fallback and reconnection. Replay keeps the v1 archive and recomputes the same decision from admitted snapshots. A process restart starts a new archive. Automatic rollback, long outages beyond the age or height caps, and reserve updates from Sync logs remain open.
 
 `core_ns` measures route evaluation and reserve application. `acquisition_ns` measures RPC polling and validation for the admitted block. `observation_age_ms` is measured from the reported block timestamp. Replay uses the original observation time and recomputes the decision. It does not recompute the remote acquisition latency.
 
@@ -52,7 +66,9 @@ The endpoint-snapshot label describes the transport. Independently comparing can
 ## Delivery evidence
 
 - [Engineering dependencies and gates](docs/DELIVERY.md)
+- [v0.3.2-rc.1 acceptance](evidence/v0.3.2/ACCEPTANCE.md)
 - [v0.3.1-rc.1 acceptance](evidence/v0.3.1/ACCEPTANCE.md)
+- [Geth WebSocket heads](https://geth.ethereum.org/docs/interacting-with-geth/rpc/pubsub)
 - [Ethereum JSON-RPC](https://ethereum.org/en/developers/docs/apis/json-rpc/)
 - [EIP-1898 canonical block references](https://eips.ethereum.org/EIPS/eip-1898)
 - [EIP-1559 fee formula](https://eips.ethereum.org/EIPS/eip-1559)

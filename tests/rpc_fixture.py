@@ -1,5 +1,6 @@
 """Local Ethereum JSON-RPC fixture. All market data in this fixture is synthetic."""
 
+from collections import Counter, deque
 from dataclasses import dataclass
 import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -65,16 +66,23 @@ class Block:
 class RpcFixture:
     METHODS = {"eth_chainId", "eth_getBlockByNumber", "eth_call"}
 
-    def __init__(self, blocks, *, fault=None, chain_id=CHAIN_ID, response_delay=0):
+    def __init__(self, blocks, *, fault=None, chain_id=CHAIN_ID, response_delay=0,
+                 pinned_blocks=(), http_failures=None, pinned_changes=None, chain_ids=()):
         self.blocks = tuple(blocks)
         self.chain_id = chain_id
+        self.chain_ids = deque(chain_ids)
         self.fault = fault
         self.response_delay = response_delay
         self.request_started = Event()
         self.stopping = Event()
         self.head_polls = 0
         self.head = None
-        self.canonical = {}
+        self.canonical = {block.height: block for block in pinned_blocks}
+        self.pinned_reads = Counter()
+        self.pinned_changes = pinned_changes or {}
+        self.read_headers = {}
+        self.http_failures = {key: deque(codes) for key, codes in (http_failures or {}).items()}
+        self.http_rejections = []
         self.calls = []
         self.observations = []
         self.violations = []
@@ -102,7 +110,13 @@ class RpcFixture:
                 if fixture.response_delay and fixture.stopping.wait(fixture.response_delay):
                     return
                 with fixture.lock:
-                    if isinstance(request, list):
+                    key = fixture.request_key(request)
+                    failures = fixture.http_failures.get(key)
+                    http_status = failures.popleft() if failures else 200
+                    if http_status != 200:
+                        fixture.http_rejections.append((key, http_status))
+                        response = {"fixture_http_status": http_status}
+                    elif isinstance(request, list):
                         # JSON-RPC does not promise response order in a batch.
                         response = [fixture.reply(item) for item in request][::-1]
                         if fixture.fault == "duplicate_batch_id" and len(response) > 1:
@@ -110,7 +124,7 @@ class RpcFixture:
                     else:
                         response = fixture.reply(request)
                 data = json.dumps(response, separators=(",", ":")).encode()
-                self.send_response(200)
+                self.send_response(http_status)
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Content-Length", str(len(data)))
                 self.end_headers()
@@ -132,6 +146,15 @@ class RpcFixture:
         self.server.shutdown()
         self.server.server_close()
         self.thread.join()
+
+    @staticmethod
+    def request_key(request):
+        if isinstance(request, list):
+            return ("batch", request[0]["params"][1]["blockHash"])
+        method = request.get("method")
+        if method == "eth_getBlockByNumber":
+            return (method, request["params"][0])
+        return (method,)
 
     def reply(self, request):
         started = time.monotonic_ns()
@@ -165,6 +188,8 @@ class RpcFixture:
         if method == "eth_chainId":
             if params != []:
                 raise ValueError("eth_chainId params must be empty")
+            if self.chain_ids:
+                self.chain_id = self.chain_ids.popleft()
             return hex(self.chain_id)
         if method == "eth_getBlockByNumber":
             return self.get_block(params)
@@ -178,24 +203,35 @@ class RpcFixture:
             self.head = self.blocks[min(self.head_polls, len(self.blocks) - 1)]
             self.head_polls += 1
             self.canonical[self.head.height] = self.head
+            self.read_headers[self.head.hash] = self.head
             return self.head.rpc()
         if not isinstance(height, str) or not height.startswith("0x"):
             raise ValueError("height must be latest or Ethereum hex quantity")
         number = int(height, 16)
         if height != hex(number) or number not in self.canonical:
             raise ValueError("unexpected pinned block height")
+        self.pinned_reads[number] += 1
+        change = self.pinned_changes.get(number)
+        if change and self.pinned_reads[number] == change[0]:
+            self.canonical[number] = change[1]
         if self.fault == "canonical_changed":
             replacement = self.canonical[number].rpc()
             replacement["hash"] = block_hash(999)
             return replacement
-        return self.canonical[number].rpc()
+        block = self.canonical[number]
+        self.read_headers[block.hash] = block
+        return block.rpc()
 
     def eth_call(self, params):
         if not isinstance(params, list) or len(params) != 2 or self.head is None:
             raise ValueError("eth_call before a valid block read")
         call, anchor = params
-        if anchor != {"blockHash": self.head.hash, "requireCanonical": True}:
+        if (not isinstance(anchor, dict) or set(anchor) != {"blockHash", "requireCanonical"}
+                or anchor["requireCanonical"] is not True):
             raise ValueError("eth_call must be pinned by canonical block hash")
+        block = self.read_headers.get(anchor["blockHash"])
+        if block is None or self.canonical.get(block.height) != block:
+            raise ValueError("eth_call hash must follow an observed canonical header")
         if not isinstance(call, dict) or set(call) != {"to", "data"}:
             raise ValueError("eth_call must contain only the configured contract and selector")
         address, selector = call["to"], call["data"]
@@ -211,9 +247,9 @@ class RpcFixture:
             raise ValueError(f"unexpected selector {selector}")
         if self.fault == "rpc_error":
             raise RuntimeError("synthetic provider refuses reserves")
-        reserve0, reserve1 = self.head.reserves(address)
+        reserve0, reserve1 = block.reserves(address)
         if self.fault == "reserve_overflow":
             reserve1 = 1 << 112
         if self.fault == "abi_truncated":
             return abi(reserve0, reserve1)
-        return abi(reserve0, reserve1, self.head.timestamp & 0xFFFFFFFF)
+        return abi(reserve0, reserve1, block.timestamp & 0xFFFFFFFF)

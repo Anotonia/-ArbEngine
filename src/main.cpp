@@ -1,7 +1,7 @@
 #include "engine.hpp"
 #include "json.hpp"
 #include "rpc.hpp"
-#include "shadow_runtime.hpp"
+#include "shadow_capture.hpp"
 
 #include <charconv>
 #include <cstdio>
@@ -11,7 +11,6 @@
 #include <iostream>
 #include <memory>
 #include <span>
-#include <thread>
 #include <unordered_set>
 
 #include <fcntl.h>
@@ -236,6 +235,7 @@ struct Options {
     std::string mode = "demo";
     std::string config;
     std::string rpc_url;
+    std::string ws_url;
     std::string archive;
     U tokens = 100;
     U events = 10000;
@@ -243,6 +243,8 @@ struct Options {
     U blocks = 10;
     U poll_ms = 500;
     U timeout_ms = 120000;
+    U max_backfill = 0;
+    U rpc_retries = 0;
 };
 
 U option_integer(std::string_view text, U minimum, U maximum) {
@@ -263,6 +265,7 @@ Options parse_options(std::span<char*> args) {
         if (key == "--mode") options.mode = value;
         else if (key == "--config") options.config = value;
         else if (key == "--rpc-url") options.rpc_url = value;
+        else if (key == "--ws-url") options.ws_url = value;
         else if (key == "--archive") options.archive = value;
         else if (key == "--tokens") options.tokens = option_integer(value, 1, 1000);
         else if (key == "--events") options.events = option_integer(value, 1, 1000000);
@@ -270,10 +273,16 @@ Options parse_options(std::span<char*> args) {
         else if (key == "--blocks") options.blocks = option_integer(value, 1, 10000);
         else if (key == "--poll-ms") options.poll_ms = option_integer(value, 10, 10000);
         else if (key == "--timeout-ms") options.timeout_ms = option_integer(value, 100, 86400000);
+        else if (key == "--max-backfill") options.max_backfill = option_integer(value, 0, 32);
+        else if (key == "--rpc-retries") options.rpc_retries = option_integer(value, 0, 10);
         else throw std::runtime_error("unknown argument");
     }
     if (options.mode == "shadow" || options.mode == "replay") {
         if (options.config.empty() || options.archive.empty()) throw std::runtime_error("shadow and replay require configuration and archive");
+    }
+    if (options.mode != "shadow" && (seen.contains("--ws-url") || seen.contains("--max-backfill") ||
+                                     seen.contains("--rpc-retries"))) {
+        throw std::runtime_error("recovery options require shadow mode");
     }
     return options;
 }
@@ -341,17 +350,12 @@ void run_shadow(const Options& options) {
         const auto evidence_class = rpc.loopback_fixture() ? DataEvidence::loopback_fixture
                                                           : DataEvidence::endpoint_snapshot;
         ShadowSession session(config, mode, std::cout, &archive, evidence_class);
+        const char* ws_env = std::getenv("ARBENGINE_WS_URL");
+        const auto ws_endpoint = options.ws_url.empty() && ws_env ? std::string(ws_env) : options.ws_url;
         const auto deadline = Clock::now() + std::chrono::milliseconds(options.timeout_ms);
-        U accepted = 0;
-        while (accepted < options.blocks) {
-            if (Clock::now() >= deadline) throw std::runtime_error("shadow deadline reached");
-            auto snapshot = rpc.poll(deadline);
-            if (Clock::now() >= deadline) throw std::runtime_error("shadow deadline reached");
-            if (snapshot && session.ingest(std::move(*snapshot))) ++accepted;
-            if (accepted < options.blocks) {
-                std::this_thread::sleep_until(std::min(deadline, Clock::now() + std::chrono::milliseconds(options.poll_ms)));
-            }
-        }
+        capture_shadow(rpc, session, std::cout,
+                       {options.blocks, std::chrono::milliseconds(options.poll_ms), deadline,
+                        options.max_backfill, options.rpc_retries, config.max_age_ms, ws_endpoint});
         archive_buffer.finish();
     } catch (const std::exception& error) {
         write_shadow_failure(std::cout, mode, error.what());

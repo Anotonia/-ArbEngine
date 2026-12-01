@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(ArbEngine VERSION 0.3.1 LANGUAGES CXX)
+project(ArbEngine VERSION 0.3.2 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -28,8 +28,10 @@ target_link_libraries(arbcore PUBLIC PkgConfig::ARBCRYPTO)
 add_executable(arbengine
   src/main.cpp
   src/rpc.cpp
+  src/shadow_capture.cpp
   src/shadow_runtime.cpp
   src/shadow_execution.cpp
+  src/ws_heads.cpp
 )
 target_link_libraries(arbengine PRIVATE arbcore PkgConfig::ARBCURL PkgConfig::ARBJSON)
 
@@ -50,8 +52,12 @@ if(BUILD_TESTING)
     NAME shadow_rpc_integration
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_live.py $<TARGET_FILE:arbengine>
   )
+  add_test(
+    NAME shadow_recovery
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_recovery.py $<TARGET_FILE:arbengine>
+  )
   add_test(NAME evolution_replay COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_evolution.py)
-  set_tests_properties(quote_reference shadow_rpc_integration evolution_replay PROPERTIES
+  set_tests_properties(quote_reference shadow_rpc_integration shadow_recovery evolution_replay PROPERTIES
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
     TIMEOUT 90
   )

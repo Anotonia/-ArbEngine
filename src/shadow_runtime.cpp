@@ -154,11 +154,17 @@ Json::Value candidate_record(const ShadowIntent& intent) {
 }
 
 Json::Value tick_record(const Snapshot& snapshot, DataEvidence evidence,
-                        ShadowMode mode, const Result& analysis, const ShadowDecision& decision) {
+                        ShadowMode mode, CapturePath path, const Result& analysis, const ShadowDecision& decision) {
     auto result = block_fields(snapshot);
     result["record"] = "shadow_tick";
     result["mode"] = mode_name(mode);
     result["source"] = mode == ShadowMode::live ? "rpc" : "archive";
+    switch (path) {
+        case CapturePath::poll: result["capture_path"] = "poll"; break;
+        case CapturePath::websocket_hint: result["capture_path"] = "websocket_hint"; break;
+        case CapturePath::backfill: result["capture_path"] = "backfill"; break;
+    }
+    if (mode == ShadowMode::replay) result["capture_path"] = "archive";
     result["data_evidence"] = evidence_name(evidence);
     result["observation_age_ms"] = Json::Int64(snapshot.observed_ms - snapshot.block.timestamp_ms);
     result["core_ns"] = Json::Int64(analysis.ns);
@@ -277,7 +283,8 @@ void ShadowSession::seed_engine(const Snapshot& snapshot) {
     engine_.emplace(std::move(engine_config));
 }
 
-bool ShadowSession::ingest(Snapshot snapshot, std::optional<DataEvidence> archived_evidence) {
+bool ShadowSession::ingest(Snapshot snapshot, std::optional<DataEvidence> archived_evidence,
+                           CapturePath capture_path) {
     if (halted_) throw std::runtime_error("shadow session halted; restart from a fresh snapshot");
     try {
         if (mode_ == ShadowMode::live && archived_evidence) {
@@ -307,7 +314,7 @@ bool ShadowSession::ingest(Snapshot snapshot, std::optional<DataEvidence> archiv
         }
 
         if (archive_) emit_line(*archive_, archive_record(snapshot, effective_evidence));
-        emit_line(evidence_, tick_record(snapshot, effective_evidence, mode_, analysis, decision));
+        emit_line(evidence_, tick_record(snapshot, effective_evidence, mode_, capture_path, analysis, decision));
         data_evidence_ = effective_evidence;
         previous_ = std::move(snapshot);
         ++sequence_;

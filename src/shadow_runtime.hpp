@@ -10,6 +10,7 @@
 namespace arb::live {
 
 enum class ShadowMode { live, replay };
+enum class CapturePath { poll, websocket_hint, backfill };
 enum class DataEvidence { unclassified, loopback_fixture, endpoint_snapshot };
 
 struct ArchivedSnapshot {
@@ -25,7 +26,8 @@ public:
                   DataEvidence data_evidence = DataEvidence::unclassified);
 
     // Returns false for an exact live duplicate. Invalid input makes the session sticky-halted.
-    bool ingest(Snapshot snapshot, std::optional<DataEvidence> archived_evidence = std::nullopt);
+    bool ingest(Snapshot snapshot, std::optional<DataEvidence> archived_evidence = std::nullopt,
+                CapturePath capture_path = CapturePath::poll);
     bool halted() const noexcept { return halted_; }
 
 private:

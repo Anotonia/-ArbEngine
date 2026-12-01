@@ -3,10 +3,12 @@
 
 #include <curl/curl.h>
 
+#include <algorithm>
 #include <array>
 #include <charconv>
 #include <chrono>
 #include <cstddef>
+#include <cstdint>
 #include <limits>
 #include <stdexcept>
 #include <string_view>
@@ -84,6 +86,27 @@ std::size_t collect_response(char* source, std::size_t size, std::size_t count, 
     }
 }
 
+bool retryable_transport(CURLcode status) {
+    switch (status) {
+        case CURLE_COULDNT_RESOLVE_PROXY:
+        case CURLE_COULDNT_RESOLVE_HOST:
+        case CURLE_COULDNT_CONNECT:
+        case CURLE_OPERATION_TIMEDOUT:
+        case CURLE_SEND_ERROR:
+        case CURLE_RECV_ERROR:
+        case CURLE_GOT_NOTHING:
+        case CURLE_PARTIAL_FILE:
+            return true;
+        default:
+            return false;
+    }
+}
+
+bool retryable_http(long status) {
+    return status == 408 || status == 429 || status == 500 || status == 502 ||
+           status == 503 || status == 504 || (status >= 520 && status <= 524);
+}
+
 class Http {
 public:
     explicit Http(const std::string& endpoint)
@@ -114,33 +137,47 @@ public:
 
     bool loopback_fixture() const { return loopback_; }
 
-    void set_deadline(Clock::time_point deadline) { deadline_ = deadline; }
-
-    Json::Value post(const Json::Value& call) {
-        long timeout_ms = request_timeout_ms;
-        if (deadline_ != Clock::time_point::max()) {
-            const auto time_left = std::chrono::ceil<std::chrono::milliseconds>(deadline_ - Clock::now()).count();
-            if (time_left <= 0) throw std::runtime_error("shadow deadline reached during RPC");
-            timeout_ms = static_cast<long>(std::min<std::int64_t>(timeout_ms, time_left));
-        }
-        set(CURLOPT_TIMEOUT_MS, timeout_ms);
+    Json::Value post(const Json::Value& call, Clock::time_point deadline) {
         const auto body = json::serialize(call);
         response_.clear();
         set(CURLOPT_POSTFIELDSIZE_LARGE, static_cast<curl_off_t>(body.size()));
         set(CURLOPT_COPYPOSTFIELDS, body.c_str());
+        set(CURLOPT_TIMEOUT_MS, budget_ms(deadline));
         const CURLcode status = curl_easy_perform(conn_.get());
         if (status != CURLE_OK) {
-            throw std::runtime_error(std::string("RPC transport failed: ") + curl_easy_strerror(status));
+            const auto message = std::string("RPC transport failed: ") + curl_easy_strerror(status);
+            if (retryable_transport(status)) {
+                throw RpcRetryable(message);
+            }
+            throw std::runtime_error(message);
         }
         long response_status = 0;
-        if (curl_easy_getinfo(conn_.get(), CURLINFO_RESPONSE_CODE, &response_status) != CURLE_OK ||
-            response_status != 200) {
-            throw std::runtime_error("RPC HTTP status " + std::to_string(response_status));
+        if (curl_easy_getinfo(conn_.get(), CURLINFO_RESPONSE_CODE, &response_status) != CURLE_OK) {
+            throw std::runtime_error("RPC HTTP response status unavailable");
+        }
+        if (response_status != 200) {
+            const auto message = "RPC HTTP status " + std::to_string(response_status);
+            if (retryable_http(response_status)) {
+                throw RpcRetryable(message);
+            }
+            throw std::runtime_error(message);
         }
         return json::parse(response_);
     }
 
 private:
+    static long budget_ms(Clock::time_point deadline) {
+        if (deadline == Clock::time_point::max()) {
+            return request_timeout_ms;
+        }
+        const auto now = Clock::now();
+        if (deadline <= now) {
+            throw RpcRetryable("shadow deadline reached during RPC");
+        }
+        const auto time_left = std::chrono::ceil<std::chrono::milliseconds>(deadline - now).count();
+        return static_cast<long>(std::min<std::int64_t>(request_timeout_ms, time_left));
+    }
+
     template<class T>
     void set(CURLoption option, T value) {
         if (curl_easy_setopt(conn_.get(), option, value) != CURLE_OK) {
@@ -149,7 +186,6 @@ private:
     }
 
     bool loopback_;
-    Clock::time_point deadline_ = Clock::time_point::max();
     std::string response_;
     std::unique_ptr<curl_slist, decltype(&curl_slist_free_all)> headers_;
     std::unique_ptr<CURL, decltype(&curl_easy_cleanup)> conn_;
@@ -304,36 +340,62 @@ public:
     }
 
     bool loopback_fixture() const { return http_.loopback_fixture(); }
+    void require_chain_verification() noexcept { chain_verified_ = false; }
+
+    BlockHeader latest(Clock::time_point deadline) {
+        verify_chain(deadline);
+        return read_header("latest", deadline);
+    }
+
+    BlockHeader header_at(U height, Clock::time_point deadline) {
+        verify_chain(deadline);
+        return read_header_at(height, deadline);
+    }
+
+    Snapshot snapshot(const BlockHeader& expected, Clock::time_point deadline) {
+        const auto start = Clock::now();
+        if (fixed_hex(expected.hash, 64) != expected.hash || fixed_hex(expected.parent_hash, 64) != expected.parent_hash ||
+            expected.timestamp_ms <= 0 || expected.gas_limit == 0) {
+            throw std::invalid_argument("invalid expected RPC block header");
+        }
+        verify_chain(deadline);
+        return fetch_snapshot(expected, start, deadline);
+    }
 
     std::optional<Snapshot> poll(Clock::time_point deadline) {
-        http_.set_deadline(deadline);
         const auto start = Clock::now();
-        if (!chain_verified_) {
-            if (parse_quantity(single("eth_chainId", Json::Value(Json::arrayValue)), 16) != chain_id_) {
-                throw std::runtime_error("RPC chain ID differs from market config");
-            }
-            chain_verified_ = true;
-        }
-
-        auto head = read_header("latest");
+        const auto head = latest(deadline);
         if (last_head_ && head.height == last_head_->height && head.hash == last_head_->hash) {
             if (!same_header(head, *last_head_)) {
                 throw std::runtime_error("RPC returned inconsistent metadata for an unchanged block hash");
             }
             return std::nullopt;
         }
-        auto updates = pool_state(head.hash);
-        if (!same_header(head, read_header(encode_quantity(head.height)))) {
-            throw std::runtime_error("RPC canonical header changed during market snapshot");
-        }
-
+        auto result = fetch_snapshot(head, start, deadline);
         last_head_ = head;
-        const auto observed = now_ms();
-        const auto elapsed = std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - start).count();
-        return Snapshot{chain_id_, std::move(head), std::move(updates), observed, elapsed};
+        return result;
     }
 
 private:
+    void verify_chain(Clock::time_point deadline) {
+        if (!chain_verified_) {
+            if (parse_quantity(single("eth_chainId", Json::Value(Json::arrayValue), deadline), 16) != chain_id_) {
+                throw std::runtime_error("RPC chain ID differs from market config");
+            }
+            chain_verified_ = true;
+        }
+    }
+
+    Snapshot fetch_snapshot(const BlockHeader& expected, Clock::time_point start, Clock::time_point deadline) {
+        auto updates = pool_state(expected.hash, deadline);
+        if (!same_header(expected, read_header_at(expected.height, deadline))) {
+            throw std::runtime_error("RPC canonical header changed during market snapshot");
+        }
+        const auto observed = now_ms();
+        const auto elapsed = std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - start).count();
+        return Snapshot{chain_id_, expected, std::move(updates), observed, elapsed};
+    }
+
     U next_id() {
         if (last_id_ == std::numeric_limits<U>::max()) {
             throw std::runtime_error("JSON-RPC request ID exhausted");
@@ -341,23 +403,31 @@ private:
         return ++last_id_;
     }
 
-    Json::Value single(const char* method, Json::Value parameters) {
+    Json::Value single(const char* method, Json::Value parameters, Clock::time_point deadline) {
         const auto id = next_id();
-        auto response = http_.post(request(id, method, std::move(parameters)));
+        auto response = http_.post(request(id, method, std::move(parameters)), deadline);
         if (envelope_id(response) != id) {
             throw std::runtime_error("JSON-RPC response ID differs from request");
         }
         return take_result(response, method);
     }
 
-    BlockHeader read_header(const std::string& block_tag) {
+    BlockHeader read_header(const std::string& block_tag, Clock::time_point deadline) {
         Json::Value parameters(Json::arrayValue);
         parameters.append(block_tag);
         parameters.append(false);
-        return decode_header(single("eth_getBlockByNumber", std::move(parameters)));
+        return decode_header(single("eth_getBlockByNumber", std::move(parameters), deadline));
     }
 
-    std::vector<Update> pool_state(const std::string& block_hash) {
+    BlockHeader read_header_at(U height, Clock::time_point deadline) {
+        auto header = read_header(encode_quantity(height), deadline);
+        if (header.height != height) {
+            throw std::runtime_error("RPC returned the wrong height for the numbered block request");
+        }
+        return header;
+    }
+
+    std::vector<Update> pool_state(const std::string& block_hash, Clock::time_point deadline) {
         Json::Value anchor(Json::objectValue);
         anchor["blockHash"] = block_hash;
         anchor["requireCanonical"] = true;
@@ -378,7 +448,7 @@ private:
             }
         }
 
-        auto responses = http_.post(batch);
+        auto responses = http_.post(batch, deadline);
         if (!responses.isArray() || responses.size() != ids.size()) {
             throw std::runtime_error("JSON-RPC returned an incomplete snapshot batch");
         }
@@ -421,6 +491,22 @@ RpcSource::~RpcSource() = default;
 
 bool RpcSource::loopback_fixture() const {
     return impl_->loopback_fixture();
+}
+
+void RpcSource::require_chain_verification() noexcept {
+    impl_->require_chain_verification();
+}
+
+BlockHeader RpcSource::latest(Clock::time_point deadline) {
+    return impl_->latest(deadline);
+}
+
+BlockHeader RpcSource::header_at(U height, Clock::time_point deadline) {
+    return impl_->header_at(height, deadline);
+}
+
+Snapshot RpcSource::snapshot(const BlockHeader& expected, Clock::time_point deadline) {
+    return impl_->snapshot(expected, deadline);
 }
 
 std::optional<Snapshot> RpcSource::poll(Clock::time_point deadline) {
