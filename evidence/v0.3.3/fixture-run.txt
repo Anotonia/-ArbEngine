@@ -1,0 +1,44 @@
+{
+  "binary_sha256": "9aea332d65e50e61f1e790f15bfd42c391f2f6fbe715f78b08dc8755159d8cc8",
+  "blocks": 240,
+  "coarse_candidate_blocks": 60,
+  "coarse_integer_oracle_agrees": true,
+  "coarse_missed_positive_interior_blocks": 80,
+  "data_evidence": "loopback_fixture",
+  "execution_enabled": false,
+  "fixture": "generated_synthetic_archive",
+  "grid_raw_weth": [
+    "1",
+    "200000000000000000000000"
+  ],
+  "quote_work": {
+    "cache_hits": 0,
+    "grid_probes": 960,
+    "leg_quotes": 1440,
+    "refinement_probes": 0
+  },
+  "realized_pnl": null,
+  "regimes": {
+    "coarse_fee_normalized": 20,
+    "coarse_fee_suppression": 20,
+    "coarse_gain": 20,
+    "coarse_gain_unchanged": 20,
+    "fee_normalized": 20,
+    "fee_suppression": 20,
+    "flat": 20,
+    "flat_fee_pressure": 20,
+    "flat_unchanged": 20,
+    "interior_gap": 20,
+    "narrow_interior_gap": 20,
+    "narrow_unchanged": 20
+  },
+  "replay_core_ns": {
+    "max": 55802,
+    "median": 1171.0,
+    "min": 1131
+  },
+  "replay_wall_ns": 22290751,
+  "snapshot_sha256": "8b0a3caea224415292febece3d26ea0de83da779e5c7fea04e1edc5478501739",
+  "stale_replay_exit": 1,
+  "unchanged_reserve_transitions": 140
+}

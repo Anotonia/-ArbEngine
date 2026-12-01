@@ -1,0 +1,86 @@
+build-v033-release/arb_tests
+PASS known quote
+PASS full uint64 exactness
+PASS uint112 reserves and uint128 amount bounds
+PASS discovery incremental
+PASS gap and sticky halt
+PASS atomic invalid batch
+PASS duplicate pool update
+PASS stale future reorg
+PASS triangle
+PASS four hop opt-in
+PASS cost filter
+PASS per-event costs preserve configured default
+PASS route cap fail closed
+PASS batch route dedup
+14 tests passed
+build-v033-release/shadow_execution_tests
+PASS execution model: 10000 exact fee comparisons, overflow, intent integrity
+build-v033-release/quant_tests
+PASS bounded size search discovers known V2 interior
+PASS cached outputs re-filter against current cost
+PASS lazy seed, selective invalidation and affected-only tie-break
+PASS strict probe caps and uint128 bounds
+python3 tests/test_quote_reference.py build-v033-release/arb_tests
+PASS 12509 deterministic quotes versus Python integer reference
+python3 tests/test_live.py build-v033-release/arbengine
+test_adjacent_parent_mismatch_halts (__main__.ShadowAcceptance.test_adjacent_parent_mismatch_halts) ... ok
+test_conflicting_header_for_same_hash_halts (__main__.ShadowAcceptance.test_conflicting_header_for_same_hash_halts) ... ok
+test_existing_archive_is_never_replaced (__main__.ShadowAcceptance.test_existing_archive_is_never_replaced) ... ok
+test_height_gap_halts (__main__.ShadowAcceptance.test_height_gap_halts) ... ok
+test_invalid_or_unstable_canonical_data_halts (__main__.ShadowAcceptance.test_invalid_or_unstable_canonical_data_halts) ... ok
+test_pinned_live_shadow_exact_quote_and_replay (__main__.ShadowAcceptance.test_pinned_live_shadow_exact_quote_and_replay) ... ok
+test_replay_orders_pools_and_rejects_duplicate_block (__main__.ShadowAcceptance.test_replay_orders_pools_and_rejects_duplicate_block) ... ok
+test_replay_rejects_duplicate_pool_in_archive (__main__.ShadowAcceptance.test_replay_rejects_duplicate_pool_in_archive) ... ok
+test_same_height_reorg_halts (__main__.ShadowAcceptance.test_same_height_reorg_halts) ... ok
+test_slow_provider_cannot_extend_shadow_deadline (__main__.ShadowAcceptance.test_slow_provider_cannot_extend_shadow_deadline) ... ok
+test_stale_and_future_heads_halt (__main__.ShadowAcceptance.test_stale_and_future_heads_halt) ... ok
+test_wrong_chain_halts (__main__.ShadowAcceptance.test_wrong_chain_halts) ... ok
+
+----------------------------------------------------------------------
+Ran 12 tests in 1.200s
+
+OK
+python3 tests/test_recovery.py build-v033-release/arbengine
+test_backfill_verified_gap_and_replay_parity (__main__.RecoveryAcceptance.test_backfill_verified_gap_and_replay_parity) ... ok
+test_disconnected_tip_emits_no_gap_candidate (__main__.RecoveryAcceptance.test_disconnected_tip_emits_no_gap_candidate) ... ok
+test_future_tip_cannot_admit_partial_recovered_range (__main__.RecoveryAcceptance.test_future_tip_cannot_admit_partial_recovered_range) ... ok
+test_gap_above_limit_refused (__main__.RecoveryAcceptance.test_gap_above_limit_refused) ... ok
+test_retry_503_then_resume (__main__.RecoveryAcceptance.test_retry_503_then_resume) ... ok
+test_retry_after_interrupted_backfill_commits_once (__main__.RecoveryAcceptance.test_retry_after_interrupted_backfill_commits_once) ... ok
+test_retry_exhausted_stops_without_duplicate (__main__.RecoveryAcceptance.test_retry_exhausted_stops_without_duplicate) ... ok
+test_retry_rechecks_chain_identity_before_admitting_another_block (__main__.RecoveryAcceptance.test_retry_rechecks_chain_identity_before_admitting_another_block) ... ok
+test_semantic_error_never_retried (__main__.RecoveryAcceptance.test_semantic_error_never_retried) ... ok
+test_tip_reorg_during_final_recheck_leaves_no_gap_records (__main__.RecoveryAcceptance.test_tip_reorg_during_final_recheck_leaves_no_gap_records) ... ok
+test_websocket_disconnect_falls_back_and_reconnects (__main__.RecoveryAcceptance.test_websocket_disconnect_falls_back_and_reconnects) ... ok
+test_websocket_hint_cannot_override_http_canonical_head (__main__.RecoveryAcceptance.test_websocket_hint_cannot_override_http_canonical_head) ... ok
+
+----------------------------------------------------------------------
+Ran 12 tests in 1.083s
+
+OK
+python3 tests/test_evolution.py
+test_archive_rejects_reorg_gaps_chain_mixing_and_nonmonotonic_time (__main__.EvolutionTests.test_archive_rejects_reorg_gaps_chain_mixing_and_nonmonotonic_time) ... ok
+test_no_training_signal_leaves_holdout_unevaluated (__main__.EvolutionTests.test_no_training_signal_leaves_holdout_unevaluated) ... ok
+test_persistent_signal_only_shortlists_for_review (__main__.EvolutionTests.test_persistent_signal_only_shortlists_for_review) ... ok
+test_policy_generation_is_bounded_deduplicated_and_reproducible (__main__.EvolutionTests.test_policy_generation_is_bounded_deduplicated_and_reproducible) ... ok
+test_replay_rejects_duplicate_json_fields (__main__.EvolutionTests.test_replay_rejects_duplicate_json_fields) ... ok
+test_replay_rejects_omitted_mixed_or_unsafe_records (__main__.EvolutionTests.test_replay_rejects_omitted_mixed_or_unsafe_records) ... ok
+test_unclassified_archive_cannot_shortlist (__main__.EvolutionTests.test_unclassified_archive_cannot_shortlist) ... ok
+test_winner_is_selected_before_only_winner_observes_holdout (__main__.EvolutionTests.test_winner_is_selected_before_only_winner_observes_holdout) ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 2.119s
+
+OK
+python3 tests/test_compare_policies.py
+test_detects_cache_drift_and_refinement_regression (__main__.PairedTests.test_detects_cache_drift_and_refinement_regression) ... ok
+test_fees_match_odd_block_gas_limit (__main__.PairedTests.test_fees_match_odd_block_gas_limit) ... ok
+test_paired_report_separates_cache_benefits_and_modeled_net (__main__.PairedTests.test_paired_report_separates_cache_benefits_and_modeled_net) ... ok
+test_quote_repricing_rejects_bad_path_and_fixed_input (__main__.PairedTests.test_quote_repricing_rejects_bad_path_and_fixed_input) ... ok
+test_strict_pairing_and_exact_quote_cost (__main__.PairedTests.test_strict_pairing_and_exact_quote_cost) ... ok
+
+----------------------------------------------------------------------
+Ran 5 tests in 0.007s
+
+OK

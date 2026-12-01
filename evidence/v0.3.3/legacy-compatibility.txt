@@ -1,0 +1,1 @@
+PASS: identical economic decisions and route counters across all 240 synthetic replay blocks with refinement and quote reuse disabled.

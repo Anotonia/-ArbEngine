@@ -1,0 +1,224 @@
+{
+  "archive_sha256": "8b0a3caea224415292febece3d26ea0de83da779e5c7fea04e1edc5478501739",
+  "binary_sha256": "9aea332d65e50e61f1e790f15bfd42c391f2f6fbe715f78b08dc8755159d8cc8",
+  "cpu": 4,
+  "equal_budget_uniform_fixed_cached": {
+    "1": {
+      "cache_hits": 280,
+      "core_ns": {
+        "p50": 100,
+        "p95": 2143,
+        "p99": 2935
+      },
+      "episode_net_raw": "551438698979826929284420",
+      "episode_signals": 60,
+      "leg_quotes": 1000,
+      "max_selected_input_raw": "100000000000000000000000",
+      "net_raw": "1421867592439632279067620",
+      "signals": 140
+    },
+    "4": {
+      "cache_hits": 280,
+      "core_ns": {
+        "p50": 110,
+        "p95": 4827,
+        "p99": 5127
+      },
+      "episode_net_raw": "580350062991163405046320",
+      "episode_signals": 60,
+      "leg_quotes": 2200,
+      "max_selected_input_raw": "120000000000000000000000",
+      "net_raw": "1487477702142950300310100",
+      "signals": 140
+    },
+    "8": {
+      "cache_hits": 280,
+      "core_ns": {
+        "p50": 110,
+        "p95": 8662,
+        "p99": 22443
+      },
+      "episode_net_raw": "581310647361389001508900",
+      "episode_signals": 60,
+      "leg_quotes": 3800,
+      "max_selected_input_raw": "111111111111111111111111",
+      "net_raw": "1487982712233011238813320",
+      "signals": 140
+    },
+    "16": {
+      "cache_hits": 280,
+      "core_ns": {
+        "p50": 110,
+        "p95": 15563,
+        "p99": 31907
+      },
+      "episode_net_raw": "583046641494629007145820",
+      "episode_signals": 60,
+      "leg_quotes": 7000,
+      "max_selected_input_raw": "117647058823529411764706",
+      "net_raw": "1492808735383831068963740",
+      "signals": 140
+    }
+  },
+  "fixed_cached": {
+    "cache_hits": 280,
+    "core_ns": {
+      "p50": 110,
+      "p95": 1302,
+      "p99": 2323
+    },
+    "episode_net_raw": "206003339497229129192380",
+    "episode_signals": 20,
+    "leg_quotes": 600,
+    "max_selected_input_raw": "200000000000000000000000",
+    "net_raw": "618010018491687387577140",
+    "signals": 60
+  },
+  "fixed_uncached": {
+    "cache_hits": 0,
+    "core_ns": {
+      "p50": 1112,
+      "p95": 1232,
+      "p99": 2033
+    },
+    "episode_net_raw": "206003339497229129192380",
+    "episode_signals": 20,
+    "leg_quotes": 1440,
+    "max_selected_input_raw": "200000000000000000000000",
+    "net_raw": "618010018491687387577140",
+    "signals": 60
+  },
+  "fixture": "generated_synthetic_archive",
+  "realized_pnl": null,
+  "refined_cached": {
+    "1": {
+      "cache_hits": 280,
+      "core_ns": {
+        "p50": 100,
+        "p95": 2193,
+        "p99": 2494
+      },
+      "episode_net_raw": "551438698979826929284420",
+      "episode_signals": 60,
+      "leg_quotes": 1000,
+      "max_selected_input_raw": "100000000000000000000000",
+      "net_raw": "1421867592439632279067620",
+      "signals": 140
+    },
+    "4": {
+      "cache_hits": 280,
+      "core_ns": {
+        "p50": 110,
+        "p95": 4917,
+        "p99": 8693
+      },
+      "episode_net_raw": "572958922242679423808020",
+      "episode_signals": 60,
+      "leg_quotes": 2200,
+      "max_selected_input_raw": "100000000000000000000000",
+      "net_raw": "1464908038965337268114820",
+      "signals": 140
+    },
+    "8": {
+      "cache_hits": 280,
+      "core_ns": {
+        "p50": 110,
+        "p95": 8542,
+        "p99": 15443
+      },
+      "episode_net_raw": "583073201628011762568060",
+      "episode_signals": 60,
+      "leg_quotes": 3800,
+      "max_selected_input_raw": "118750000000000000000000",
+      "net_raw": "1492918797168602605210780",
+      "signals": 140
+    },
+    "16": {
+      "cache_hits": 280,
+      "core_ns": {
+        "p50": 100,
+        "p95": 14371,
+        "p99": 29033
+      },
+      "episode_net_raw": "583255345418661335273700",
+      "episode_signals": 60,
+      "leg_quotes": 7000,
+      "max_selected_input_raw": "119531250000000000000000",
+      "net_raw": "1493293699589267732668740",
+      "signals": 140
+    },
+    "32": {
+      "cache_hits": 280,
+      "core_ns": {
+        "p50": 110,
+        "p95": 22083,
+        "p99": 51526
+      },
+      "episode_net_raw": "583255591646041314315960",
+      "episode_signals": 60,
+      "leg_quotes": 13400,
+      "max_selected_input_raw": "119477844238281250000000",
+      "net_raw": "1493294249742698385416440",
+      "signals": 140
+    }
+  },
+  "replays_per_variant": 5,
+  "small_grid_sensitivity": {
+    "fixed_cached": {
+      "cache_hits": 280,
+      "core_ns": {
+        "p50": 101,
+        "p95": 320,
+        "p99": 510
+      },
+      "episode_net_raw": "63182781644058863400",
+      "episode_signals": 60,
+      "leg_quotes": 1600,
+      "max_selected_input_raw": "5000000000000000000",
+      "net_raw": "155378493747957944080",
+      "signals": 140
+    },
+    "fixed_uncached": {
+      "cache_hits": 0,
+      "core_ns": {
+        "p50": 240,
+        "p95": 290,
+        "p99": 501
+      },
+      "episode_net_raw": "63182781644058863400",
+      "episode_signals": 60,
+      "leg_quotes": 3840,
+      "max_selected_input_raw": "5000000000000000000",
+      "net_raw": "155378493747957944080",
+      "signals": 140
+    },
+    "refined_cached": {
+      "cache_hits": 280,
+      "core_ns": {
+        "p50": 111,
+        "p95": 400,
+        "p99": 681
+      },
+      "episode_net_raw": "63182781644058863400",
+      "episode_signals": 60,
+      "leg_quotes": 2000,
+      "max_selected_input_raw": "5000000000000000000",
+      "net_raw": "155378493747957944080",
+      "signals": 140
+    },
+    "refined_uncached": {
+      "cache_hits": 0,
+      "core_ns": {
+        "p50": 331,
+        "p95": 430,
+        "p99": 731
+      },
+      "episode_net_raw": "63182781644058863400",
+      "episode_signals": 60,
+      "leg_quotes": 4800,
+      "max_selected_input_raw": "5000000000000000000",
+      "net_raw": "155378493747957944080",
+      "signals": 140
+    }
+  }
+}
