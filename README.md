@@ -1,6 +1,6 @@
-# ArbEngine v0.3.3-rc.1
+# ArbEngine v0.3.4-rc.1
 
-C++20 read-only Ethereum V2 arbitrage research engine. This iteration adds bounded size refinement, unchanged-state quote reuse and paired efficiency and modeled-value validation. The runtime captures block-hash-anchored snapshots and supports bounded HTTP recovery and WebSocket newHeads wakeups. The repository history preserves the imported C++ v0.3.0 at tag `v0.3.0`.
+C++20 read-only Ethereum V2 arbitrage research engine. This iteration adds archived stress tests that reprice frozen shadow candidates against later canonical snapshots. The runtime captures block-hash-anchored snapshots and supports bounded HTTP recovery and WebSocket newHeads wakeups. The repository history preserves the imported C++ v0.3.0 at tag `v0.3.0`.
 
 ## Build and verify
 
@@ -80,9 +80,25 @@ python3 tools/compare_policies.py --engine build/arbengine --config build/quant-
 
 The fixture uses extreme synthetic liquidity, spread, grid and gas assumptions to exercise missed opportunities and fee rejection. The acceptance report records the equal-budget fixed grids alongside the adaptive frontier.
 
+## Stress an observed candidate
+
+`stress` freezes the origin path, input, minimum output and fee cap, then prices that same path against the exact target-height snapshot. Configured gas units, the next observed state's base fee, the capped priority fee and extra cost are charged in the model. The recorded origin observation time plus modeled decision latency must precede the target block timestamp. The original one-block fee cap stays frozen for longer horizons.
+
+```sh
+./build/arbengine --mode stress --config market.json --archive market-blocks.jsonl \
+  --horizon-blocks 1 --slippage-bps 50 --decision-latency-ms 250
+python3 tools/compare_survival.py --engine build/arbengine --config market.json \
+  --archive market-blocks.jsonl --horizons 1,2,4 --slippage-bps 50,200 --decision-latency-ms 0,250,15000
+```
+
+The report matches origin candidates across scenarios and independently checks the exact origin and target quotes. Results include observed targets, end-of-archive censors, failure causes, net retained on the common target window and the first block in each equal-reserve episode. A missing successor within the archive causes a validation error. Valid candidates at the tail are counted as censored.
+
+Target reserves represent the end of the target block. Timing tests compare timestamps and do not infer builder deadlines or knowledge of that block's reserves before it occurred. Slippage-rejected quotes can retain diagnostic net amounts, and the feasible-net aggregate counts only modeled survivors. The study does not simulate transaction ordering, contract execution, reverts, builder competition, gas consumed or fills.
+
 ## Delivery evidence
 
 - [Engineering dependencies and gates](docs/DELIVERY.md)
+- [v0.3.4-rc.1 acceptance](evidence/v0.3.4/ACCEPTANCE.md)
 - [v0.3.3-rc.1 acceptance](evidence/v0.3.3/ACCEPTANCE.md)
 - [v0.3.2-rc.1 acceptance](evidence/v0.3.2/ACCEPTANCE.md)
 - [v0.3.1-rc.1 acceptance](evidence/v0.3.1/ACCEPTANCE.md)

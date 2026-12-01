@@ -20,7 +20,7 @@ JSONCPP_LIBS := $(SYSTEM_JSONCPP)
 endif
 endif
 
-ENGINE_SOURCES := src/main.cpp src/rpc.cpp src/shadow_capture.cpp src/shadow_runtime.cpp src/shadow_execution.cpp src/ws_heads.cpp
+ENGINE_SOURCES := src/main.cpp src/rpc.cpp src/shadow_capture.cpp src/shadow_runtime.cpp src/shadow_execution.cpp src/shadow_stress.cpp src/survival.cpp src/ws_heads.cpp
 ENGINE_OBJECTS := $(ENGINE_SOURCES:%.cpp=$(BUILD_DIR)/%.o)
 CORE_OBJECT := $(BUILD_DIR)/src/amount.o
 TEST_OBJECT := $(BUILD_DIR)/tests/test.o
@@ -59,6 +59,7 @@ check: all
 	$(PYTHON) tests/test_recovery.py $(BUILD_DIR)/arbengine
 	$(PYTHON) tests/test_evolution.py
 	$(PYTHON) tests/test_compare_policies.py
+	$(PYTHON) tests/test_survival.py $(BUILD_DIR)/arbengine
 
 evidence: check
 	CXX='$(CXX)' bash tools/record_benchmarks.sh $(BUILD_DIR)/arbengine $(BUILD_DIR)/evidence

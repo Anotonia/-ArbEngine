@@ -2,6 +2,7 @@
 #include "json.hpp"
 #include "rpc.hpp"
 #include "shadow_capture.hpp"
+#include "shadow_stress.hpp"
 
 #include <charconv>
 #include <cstdio>
@@ -260,6 +261,7 @@ struct Options {
     U timeout_ms = 120000;
     U max_backfill = 0;
     U rpc_retries = 0;
+    StressOptions stress;
 };
 
 U option_integer(std::string_view text, U minimum, U maximum) {
@@ -290,10 +292,21 @@ Options parse_options(std::span<char*> args) {
         else if (key == "--timeout-ms") options.timeout_ms = option_integer(value, 100, 86400000);
         else if (key == "--max-backfill") options.max_backfill = option_integer(value, 0, 32);
         else if (key == "--rpc-retries") options.rpc_retries = option_integer(value, 0, 10);
+        else if (key == "--horizon-blocks") options.stress.horizon_blocks = static_cast<unsigned>(option_integer(value, 1, 16));
+        else if (key == "--slippage-bps") options.stress.slippage_bps = static_cast<unsigned>(option_integer(value, 0, 10000));
+        else if (key == "--decision-latency-ms") options.stress.decision_latency_ms = static_cast<I>(option_integer(value, 0, 300000));
         else throw std::runtime_error("unknown argument");
     }
-    if (options.mode == "shadow" || options.mode == "replay") {
-        if (options.config.empty() || options.archive.empty()) throw std::runtime_error("shadow and replay require configuration and archive");
+    if ((options.mode == "shadow" || options.mode == "replay" || options.mode == "stress") &&
+        (options.config.empty() || options.archive.empty())) {
+        throw std::runtime_error("shadow, replay and stress require configuration and archive");
+    }
+    if (options.mode != "stress" && (seen.contains("--horizon-blocks") || seen.contains("--slippage-bps") ||
+                                     seen.contains("--decision-latency-ms"))) {
+        throw std::runtime_error("stress options require stress mode");
+    }
+    if (options.mode == "stress" && seen.contains("--rpc-url")) {
+        throw std::runtime_error("stress reads an archive and does not use an RPC endpoint");
     }
     if (options.mode != "shadow" && (seen.contains("--ws-url") || seen.contains("--max-backfill") ||
                                      seen.contains("--rpc-retries"))) {
@@ -378,6 +391,18 @@ void run_shadow(const Options& options) {
     }
 }
 
+void run_stress(const Options& options) {
+    try {
+        const auto config = live_config(options.config);
+        std::ifstream input(options.archive, std::ios::binary);
+        if (!input) throw std::runtime_error("cannot open stress archive");
+        run_shadow_stress(config, input, std::cout, options.stress);
+    } catch (const std::exception& error) {
+        write_shadow_failure(std::cout, ShadowMode::stress, error.what());
+        throw;
+    }
+}
+
 void benchmark(const Options& options) {
     Engine engine(fixture(static_cast<int>(options.tokens), static_cast<unsigned>(options.hops)));
     std::vector<I> latency;
@@ -416,6 +441,8 @@ int main(int argc, char** argv) {
         const auto options = parse_options({argv + 1, static_cast<std::size_t>(argc - 1)});
         if (options.mode == "shadow" || options.mode == "replay") {
             run_shadow(options);
+        } else if (options.mode == "stress") {
+            run_stress(options);
         } else if (options.mode == "stream") {
             Engine engine(offline_config(options.config));
             while (const auto line = input_line(std::cin)) {

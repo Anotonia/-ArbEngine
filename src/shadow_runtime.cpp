@@ -20,16 +20,12 @@ namespace {
 constexpr std::size_t max_archive_line = 512 * 1024;
 
 const char* mode_name(ShadowMode mode) {
-    return mode == ShadowMode::live ? "live" : "replay";
-}
-
-const char* evidence_name(DataEvidence data_evidence) {
-    switch (data_evidence) {
-        case DataEvidence::unclassified: return "unclassified";
-        case DataEvidence::loopback_fixture: return "loopback_fixture";
-        case DataEvidence::endpoint_snapshot: return "endpoint_snapshot";
+    switch (mode) {
+        case ShadowMode::live: return "live";
+        case ShadowMode::replay: return "replay";
+        case ShadowMode::stress: return "stress";
     }
-    throw std::invalid_argument("invalid data evidence class");
+    throw std::invalid_argument("invalid shadow mode");
 }
 
 DataEvidence parse_evidence(const Json::Value& value) {
@@ -117,7 +113,7 @@ Json::Value archive_record(const Snapshot& snapshot, DataEvidence evidence) {
     auto result = block_fields(snapshot);
     result["record"] = "arb_snapshot";
     result["version"] = 1;
-    result["data_evidence"] = evidence_name(evidence);
+    result["data_evidence"] = std::string(evidence_label(evidence));
     Json::Value updates(Json::arrayValue);
     for (const auto& reserve : snapshot.updates) {
         Json::Value update(Json::objectValue);
@@ -165,7 +161,7 @@ Json::Value tick_record(const Snapshot& snapshot, DataEvidence evidence,
         case CapturePath::backfill: result["capture_path"] = "backfill"; break;
     }
     if (mode == ShadowMode::replay) result["capture_path"] = "archive";
-    result["data_evidence"] = evidence_name(evidence);
+    result["data_evidence"] = std::string(evidence_label(evidence));
     result["observation_age_ms"] = Json::Int64(snapshot.observed_ms - snapshot.block.timestamp_ms);
     result["core_ns"] = Json::Int64(analysis.ns);
     result["routes_evaluated"] = Json::UInt64(analysis.evaluated);
@@ -205,11 +201,20 @@ bool equal_state(const Snapshot& left, const Snapshot& right) {
 
 }  // namespace
 
+std::string_view evidence_label(DataEvidence evidence) {
+    switch (evidence) {
+        case DataEvidence::unclassified: return "unclassified";
+        case DataEvidence::loopback_fixture: return "loopback_fixture";
+        case DataEvidence::endpoint_snapshot: return "endpoint_snapshot";
+    }
+    throw std::invalid_argument("invalid data evidence class");
+}
+
 ShadowSession::ShadowSession(const LiveConfig& config, ShadowMode mode, std::ostream& evidence,
                              std::ostream* archive, DataEvidence data_evidence)
     : config_(config), mode_(mode), evidence_(evidence), archive_(archive),
       data_evidence_(data_evidence) {
-    if ((mode_ == ShadowMode::replay && archive_) || (archive_ && archive_ == &evidence_)) {
+    if ((mode_ != ShadowMode::live && archive_) || (archive_ && archive_ == &evidence_)) {
         throw std::invalid_argument("invalid shadow streams");
     }
     if (config_.chain_id == 0 || config_.pools.empty() || config_.max_age_ms <= 0) {
@@ -262,7 +267,7 @@ bool ShadowSession::check_continuity(const Snapshot& snapshot) const {
     const auto& block = snapshot.block;
     if (block.height == previous.block.height && block.hash == previous.block.hash) {
         if (!equal_state(snapshot, previous)) throw std::runtime_error("conflicting duplicate shadow snapshot");
-        if (mode_ == ShadowMode::replay) throw std::runtime_error("duplicate shadow archive block");
+        if (mode_ != ShadowMode::live) throw std::runtime_error("duplicate shadow archive block");
         return false;
     }
     if (block.height <= previous.block.height || block.hash == previous.block.hash) {
@@ -290,7 +295,7 @@ void ShadowSession::seed_engine(const Snapshot& snapshot) {
 }
 
 bool ShadowSession::ingest(Snapshot snapshot, std::optional<DataEvidence> archived_evidence,
-                           CapturePath capture_path) {
+                           CapturePath capture_path, ShadowDecision* decision_out) {
     if (halted_) throw std::runtime_error("shadow session halted; restart from a fresh snapshot");
     try {
         if (mode_ == ShadowMode::live && archived_evidence) {
@@ -308,22 +313,31 @@ bool ShadowSession::ingest(Snapshot snapshot, std::optional<DataEvidence> archiv
         ShadowDecision decision{cost.rejection, cost, std::nullopt};
         if (cost.rejection == ShadowRejection::none) {
             if (!engine_) seed_engine(snapshot);
-            analysis = engine_->apply({sequence_ + 1, snapshot.block.timestamp_ms, false, snapshot.updates},
+            analysis = engine_->apply({engine_sequence_ + 1, snapshot.block.timestamp_ms, false, snapshot.updates},
                                       snapshot.observed_ms, cost.total_cost);
+            ++engine_sequence_;
             decision = make_shadow_decision(config_, snapshot, *engine_, analysis);
             if (decision.rejection != ShadowRejection::none &&
                 decision.rejection != ShadowRejection::no_candidate) {
                 throw std::runtime_error(std::string(rejection_name(decision.rejection)));
             }
-        } else if (cost.rejection != ShadowRejection::unsupported_chain_or_base) {
-            throw std::runtime_error(std::string(rejection_name(cost.rejection)));
+        } else {
+            // Keep a valid archived block available as a stress target when the local
+            // gas budget cannot fit in it. The block cannot originate a candidate.
+            const bool stress_target = mode_ == ShadowMode::stress &&
+                                       cost.rejection == ShadowRejection::invalid_gas_policy;
+            if (!stress_target && cost.rejection != ShadowRejection::unsupported_chain_or_base) {
+                throw std::runtime_error(std::string(rejection_name(cost.rejection)));
+            }
         }
 
         if (archive_) emit_line(*archive_, archive_record(snapshot, effective_evidence));
-        emit_line(evidence_, tick_record(snapshot, effective_evidence, mode_, capture_path, analysis, decision));
+        if (mode_ != ShadowMode::stress) {
+            emit_line(evidence_, tick_record(snapshot, effective_evidence, mode_, capture_path, analysis, decision));
+        }
+        if (decision_out) *decision_out = std::move(decision);
         data_evidence_ = effective_evidence;
         previous_ = std::move(snapshot);
-        ++sequence_;
         return true;
     } catch (...) {
         halted_ = true;

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(ArbEngine VERSION 0.3.3 LANGUAGES CXX)
+project(ArbEngine VERSION 0.3.4 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -31,6 +31,8 @@ add_executable(arbengine
   src/shadow_capture.cpp
   src/shadow_runtime.cpp
   src/shadow_execution.cpp
+  src/shadow_stress.cpp
+  src/survival.cpp
   src/ws_heads.cpp
 )
 target_link_libraries(arbengine PRIVATE arbcore PkgConfig::ARBCURL PkgConfig::ARBJSON)
@@ -63,7 +65,10 @@ if(BUILD_TESTING)
   add_test(NAME quant_comparison
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_compare_policies.py
   )
-  set_tests_properties(quote_reference shadow_rpc_integration shadow_recovery evolution_replay quant_comparison PROPERTIES
+  add_test(NAME survival_archive
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_survival.py $<TARGET_FILE:arbengine>
+  )
+  set_tests_properties(quote_reference shadow_rpc_integration shadow_recovery evolution_replay quant_comparison survival_archive PROPERTIES
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
     TIMEOUT 90
   )
