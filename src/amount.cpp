@@ -1,6 +1,7 @@
 #include "amount.hpp"
 
 #include <array>
+#include <limits>
 #include <memory>
 
 #include <openssl/bn.h>
@@ -73,6 +74,18 @@ private:
 Amount quote(Amount in, Amount reserve_in, Amount reserve_out, U fee_bps) {
     if (!in || !reserve_in || !reserve_out || fee_bps >= 10000) return 0;
     const U retained_bps = 10000 - fee_bps;
+    if ((in | reserve_in | reserve_out) <= std::numeric_limits<U>::max()) {
+        U adjusted;
+        U scaled_reserve;
+        U denominator;
+        U numerator;
+        if (!__builtin_mul_overflow(static_cast<U>(in), retained_bps, &adjusted) &&
+            !__builtin_mul_overflow(static_cast<U>(reserve_in), U{10000}, &scaled_reserve) &&
+            !__builtin_add_overflow(adjusted, scaled_reserve, &denominator) &&
+            !__builtin_mul_overflow(adjusted, static_cast<U>(reserve_out), &numerator)) {
+            return numerator / denominator;
+        }
+    }
     Amount adjusted;
     Amount scaled_reserve;
     Amount denominator;

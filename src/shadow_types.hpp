@@ -44,6 +44,8 @@ struct LiveConfig {
     I max_age_ms;
     std::size_t max_routes;
     unsigned max_hops = 3;
+    unsigned size_refinements = 0;
+    bool reuse_quotes = false;
 };
 
 }  // namespace arb::live

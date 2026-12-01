@@ -1,6 +1,6 @@
-# ArbEngine v0.3.2-rc.1
+# ArbEngine v0.3.3-rc.1
 
-C++20 read-only Ethereum V2 arbitrage research engine. This iteration adds bounded HTTP recovery and optional WebSocket newHeads wakeups to the block-hash-anchored snapshot, exact quoting, shadow intent, replay and policy-evaluation pipeline. The repository history preserves the imported C++ v0.3.0 at tag `v0.3.0`.
+C++20 read-only Ethereum V2 arbitrage research engine. This iteration adds bounded size refinement, unchanged-state quote reuse and paired efficiency and modeled-value validation. The runtime captures block-hash-anchored snapshots and supports bounded HTTP recovery and WebSocket newHeads wakeups. The repository history preserves the imported C++ v0.3.0 at tag `v0.3.0`.
 
 ## Build and verify
 
@@ -63,9 +63,27 @@ Candidate output is a typed unsigned analysis plan. Each leg is requoted from th
 
 The endpoint-snapshot label describes the transport. Independently comparing canonical headers and states against a second provider is required for a stronger mainnet evidence claim. The loopback fixture runs with synthetic values and is labeled `loopback_fixture`.
 
+## Compare search cost and modeled value
+
+`SizeRefinements` allows 0–32 extra integer size probes per route. It retains the best grid quote and searches within the configured `Sizes` envelope. Local refinement is a heuristic under integer rounding. `ReuseQuotes` reuses a route's gross quote when every reserve on the route is unchanged. Current block cost and minimum net are applied to every reused quote. Both options default to off.
+
+```sh
+python3 tools/compare_policies.py --engine build/arbengine --config market.json --archive market-blocks.jsonl --refinements 1 --runs 5
+```
+
+The comparer runs fixed and refined policies with the cache both off and on. It verifies all four used the same archive, independently requotes reported candidates and checks that cache settings preserve economic decisions. It reports leg quotes, cache hits, core latency percentiles and modeled net, including the first block of each unchanged-reserve episode. This episode measure limits repeat counting. A modeled opportunity has no implied fill or realized P&L.
+
+```sh
+python3 tests/run_quant_fixture.py build/arbengine build/quant-fixture
+python3 tools/compare_policies.py --engine build/arbengine --config build/quant-fixture/market.json --archive build/quant-fixture/snapshots.jsonl --refinements 1 --runs 5
+```
+
+The fixture uses extreme synthetic liquidity, spread, grid and gas assumptions to exercise missed opportunities and fee rejection. The acceptance report records the equal-budget fixed grids alongside the adaptive frontier.
+
 ## Delivery evidence
 
 - [Engineering dependencies and gates](docs/DELIVERY.md)
+- [v0.3.3-rc.1 acceptance](evidence/v0.3.3/ACCEPTANCE.md)
 - [v0.3.2-rc.1 acceptance](evidence/v0.3.2/ACCEPTANCE.md)
 - [v0.3.1-rc.1 acceptance](evidence/v0.3.1/ACCEPTANCE.md)
 - [Geth WebSocket heads](https://geth.ethereum.org/docs/interacting-with-geth/rpc/pubsub)

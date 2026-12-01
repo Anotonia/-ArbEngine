@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(ArbEngine VERSION 0.3.2 LANGUAGES CXX)
+project(ArbEngine VERSION 0.3.3 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -44,6 +44,9 @@ if(BUILD_TESTING)
   add_executable(shadow_execution_tests tests/test_shadow_execution.cpp src/shadow_execution.cpp)
   target_link_libraries(shadow_execution_tests PRIVATE arbcore)
   add_test(NAME shadow_execution_tests COMMAND shadow_execution_tests)
+  add_executable(quant_tests tests/test_quant.cpp)
+  target_link_libraries(quant_tests PRIVATE arbcore)
+  add_test(NAME quant_tests COMMAND quant_tests)
   add_test(
     NAME quote_reference
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_quote_reference.py $<TARGET_FILE:arb_tests>
@@ -57,7 +60,10 @@ if(BUILD_TESTING)
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_recovery.py $<TARGET_FILE:arbengine>
   )
   add_test(NAME evolution_replay COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_evolution.py)
-  set_tests_properties(quote_reference shadow_rpc_integration shadow_recovery evolution_replay PROPERTIES
+  add_test(NAME quant_comparison
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_compare_policies.py
+  )
+  set_tests_properties(quote_reference shadow_rpc_integration shadow_recovery evolution_replay quant_comparison PROPERTIES
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
     TIMEOUT 90
   )

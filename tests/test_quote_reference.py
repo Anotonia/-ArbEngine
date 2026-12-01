@@ -14,9 +14,12 @@ def main():
         (reserve_maximum, reserve_maximum, reserve_maximum, 9999),
         (1, 1, 1, 10000),
         (0, 0, 0, 30),
+        ((1 << 22) - 1, (1 << 28) - 1, (1 << 28) - 1, 1),
+        (1 << 23, 1 << 28, 1 << 28, 1),
+        ((1 << 63) - 1, 1, 1, 9999),
     ]
     generator = random.Random(42)
-    for bits in (32, 64, 112, 128):
+    for bits in (16, 32, 64, 112, 128):
         for _ in range(2500):
             cases.append((
                 generator.getrandbits(bits),

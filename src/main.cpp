@@ -139,16 +139,31 @@ unsigned config_hops(const Json::Value& config) {
     return static_cast<unsigned>(hops);
 }
 
+unsigned config_refinements(const Json::Value& config) {
+    if (!config.isMember("SizeRefinements")) return 0;
+    const auto count = unsigned_field(config, "SizeRefinements");
+    if (count > max_size_refinements) throw std::runtime_error("invalid SizeRefinements");
+    return static_cast<unsigned>(count);
+}
+
+bool config_reuse(const Json::Value& config) {
+    if (!config.isMember("ReuseQuotes")) return false;
+    const auto& reuse = config["ReuseQuotes"];
+    if (!reuse.isBool()) throw std::runtime_error("expected boolean in ReuseQuotes");
+    return reuse.asBool();
+}
+
 LiveConfig live_config(const std::string& config_path) {
     const auto config = read_config(config_path);
     allow_fields(config, {"ChainID", "Base", "Pools", "Sizes", "MinNet", "ExtraCost", "PriorityFee",
-                          "GasUnits", "MaxAgeMS", "MaxRoutes", "MaxHops"});
+                          "GasUnits", "MaxAgeMS", "MaxRoutes", "MaxHops", "SizeRefinements", "ReuseQuotes"});
     const auto size_limit = unsigned_field(config, "MaxRoutes");
     if (size_limit < 1 || size_limit > 100000) throw std::runtime_error("invalid MaxRoutes");
     LiveConfig live{unsigned_field(config, "ChainID"), address_field(config, "Base"), {},
                     input_sizes(config), amount_field(config, "MinNet"), amount_field(config, "ExtraCost"),
                     amount_field(config, "PriorityFee"), unsigned_field(config, "GasUnits"),
-                    signed_field(config, "MaxAgeMS"), static_cast<std::size_t>(size_limit), config_hops(config)};
+                    signed_field(config, "MaxAgeMS"), static_cast<std::size_t>(size_limit), config_hops(config),
+                    config_refinements(config), config_reuse(config)};
     if (live.chain_id != 1 || live.base != weth_mainnet || !live.min_net ||
         live.sizes.empty() || live.sizes.size() > 64 || !live.gas_units ||
         live.max_age_ms < 1 || live.max_age_ms > 300000 ||
@@ -177,7 +192,7 @@ Config offline_config(const std::string& path) {
     if (cap > std::numeric_limits<std::size_t>::max()) throw std::runtime_error("invalid MaxRoutes");
     Config config{string_field(t, "Base"), {}, input_sizes(t), amount_field(t, "FixedCost"),
                   amount_field(t, "MinNet"), signed_field(t, "MaxAgeMS"), static_cast<std::size_t>(cap),
-                  config_hops(t)};
+                  config_hops(t), config_refinements(t), config_reuse(t)};
     for (const auto& pool : array_field(t, "Pools")) {
         config.pools.push_back({string_field(pool, "ID"), string_field(pool, "A"),
                                 string_field(pool, "B"), amount_field(pool, "RA"),

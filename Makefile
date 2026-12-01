@@ -25,9 +25,10 @@ ENGINE_OBJECTS := $(ENGINE_SOURCES:%.cpp=$(BUILD_DIR)/%.o)
 CORE_OBJECT := $(BUILD_DIR)/src/amount.o
 TEST_OBJECT := $(BUILD_DIR)/tests/test.o
 EXECUTION_TEST_OBJECT := $(BUILD_DIR)/tests/test_shadow_execution.o
+QUANT_TEST_OBJECT := $(BUILD_DIR)/tests/test_quant.o
 
 .PHONY: all check check-deps evidence
-all: $(BUILD_DIR)/arbengine $(BUILD_DIR)/arb_tests $(BUILD_DIR)/shadow_execution_tests
+all: $(BUILD_DIR)/arbengine $(BUILD_DIR)/arb_tests $(BUILD_DIR)/shadow_execution_tests $(BUILD_DIR)/quant_tests
 
 check-deps:
 	@$(PKG_CONFIG) --exists $(CURL_CRYPTO_MODULES) || (echo 'Install pkg-config, libcurl >= 7.85 and OpenSSL >= 1.1 development packages' >&2; exit 1)
@@ -46,16 +47,21 @@ $(BUILD_DIR)/arb_tests: $(TEST_OBJECT) $(CORE_OBJECT)
 $(BUILD_DIR)/shadow_execution_tests: $(EXECUTION_TEST_OBJECT) $(BUILD_DIR)/src/shadow_execution.o $(CORE_OBJECT)
 	$(CXX) $(LDFLAGS) $^ $(CURL_CRYPTO_LIBS) $(LDLIBS) -o $@
 
+$(BUILD_DIR)/quant_tests: $(QUANT_TEST_OBJECT) $(CORE_OBJECT)
+	$(CXX) $(LDFLAGS) $^ $(CURL_CRYPTO_LIBS) $(LDLIBS) -o $@
+
 check: all
 	$(BUILD_DIR)/arb_tests
 	$(BUILD_DIR)/shadow_execution_tests
+	$(BUILD_DIR)/quant_tests
 	$(PYTHON) tests/test_quote_reference.py $(BUILD_DIR)/arb_tests
 	$(PYTHON) tests/test_live.py $(BUILD_DIR)/arbengine
 	$(PYTHON) tests/test_recovery.py $(BUILD_DIR)/arbengine
 	$(PYTHON) tests/test_evolution.py
+	$(PYTHON) tests/test_compare_policies.py
 
 evidence: check
 	CXX='$(CXX)' bash tools/record_benchmarks.sh $(BUILD_DIR)/arbengine $(BUILD_DIR)/evidence
 	$(PYTHON) tests/run_fixture.py $(BUILD_DIR)/arbengine "$$(mktemp -d $(BUILD_DIR)/evidence/fixture-XXXXXX)"
 
--include $(ENGINE_OBJECTS:.o=.d) $(CORE_OBJECT:.o=.d) $(TEST_OBJECT:.o=.d) $(EXECUTION_TEST_OBJECT:.o=.d)
+-include $(ENGINE_OBJECTS:.o=.d) $(CORE_OBJECT:.o=.d) $(TEST_OBJECT:.o=.d) $(EXECUTION_TEST_OBJECT:.o=.d) $(QUANT_TEST_OBJECT:.o=.d)

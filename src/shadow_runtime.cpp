@@ -170,6 +170,12 @@ Json::Value tick_record(const Snapshot& snapshot, DataEvidence evidence,
     result["core_ns"] = Json::Int64(analysis.ns);
     result["routes_evaluated"] = Json::UInt64(analysis.evaluated);
     result["positive_routes"] = Json::UInt64(analysis.positive);
+    Json::Value quote_work(Json::objectValue);
+    quote_work["grid_probes"] = Json::UInt64(analysis.quote_work.grid_probes);
+    quote_work["refinement_probes"] = Json::UInt64(analysis.quote_work.refinement_probes);
+    quote_work["leg_quotes"] = Json::UInt64(analysis.quote_work.leg_quotes);
+    quote_work["cache_hits"] = Json::UInt64(analysis.quote_work.cache_hits);
+    result["quote_work"] = std::move(quote_work);
     result["decision"] = std::string(rejection_name(decision.rejection));
     result["candidate"] = decision.intent ? candidate_record(*decision.intent) : Json::Value();
     result["execution_enabled"] = false;
@@ -272,7 +278,7 @@ bool ShadowSession::check_continuity(const Snapshot& snapshot) const {
 
 void ShadowSession::seed_engine(const Snapshot& snapshot) {
     Config engine_config{config_.base, {}, config_.sizes, 0, config_.min_net, config_.max_age_ms,
-                         config_.max_routes, config_.max_hops};
+                         config_.max_routes, config_.max_hops, config_.size_refinements, config_.reuse_quotes};
     engine_config.pools.reserve(config_.pools.size());
     for (std::size_t i = 0; i < config_.pools.size(); ++i) {
         const auto& pool = config_.pools[i];

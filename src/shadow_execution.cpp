@@ -18,12 +18,20 @@ Amount max_base_fee_increase(Amount base_fee, U gas_limit) noexcept {
     return std::max(Amount{1}, increase);
 }
 
+bool accepts_input(const LiveConfig& config, Amount input) {
+    if (config.sizes.empty() || !input) return false;
+    if (config.size_refinements == 0) {
+        return std::find(config.sizes.begin(), config.sizes.end(), input) != config.sizes.end();
+    }
+    const auto [minimum, maximum] = std::minmax_element(config.sizes.begin(), config.sizes.end());
+    return input >= *minimum && input <= *maximum;
+}
+
 std::optional<ShadowIntent> verified_intent(const LiveConfig& config, const Snapshot& snapshot,
                                            const Engine& engine, const Candidate& candidate,
                                            const ShadowCost& cost) {
-    if (candidate.route >= engine.routes().size() || candidate.input == 0 ||
-        candidate.output <= candidate.input || snapshot.block.hash.empty() ||
-        std::find(config.sizes.begin(), config.sizes.end(), candidate.input) == config.sizes.end()) {
+    if (candidate.route >= engine.routes().size() || candidate.output <= candidate.input ||
+        snapshot.block.hash.empty() || !accepts_input(config, candidate.input)) {
         return std::nullopt;
     }
     const auto& route = engine.routes()[candidate.route];
