@@ -1,0 +1,1 @@
+{"mode":"synthetic_local_compute_only","pools":299,"registered_routes":1776,"events":10000,"route_evaluations":197716,"positive_route_evaluations":52774,"p50_ms":0.001594,"p95_ms":0.00234,"p99_ms":0.003469,"max_ms":1.068877,"events_per_second":400720.9611,"execution_enabled":false}

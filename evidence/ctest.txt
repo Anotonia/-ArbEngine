@@ -1,0 +1,8 @@
+Internal ctest changing into directory: /tmp/arb-cpp-build
+Test project /tmp/arb-cpp-build
+    Start 1: arb_tests
+1/1 Test #1: arb_tests ........................   Passed    0.01 sec
+
+100% tests passed, 0 tests failed out of 1
+
+Total Test time (real) =   0.01 sec

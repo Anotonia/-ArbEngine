@@ -1,0 +1,1 @@
+{"seq":1,"routes_evaluated":6,"positive_routes":2,"compute_ns":2839,"best_affected_route":{"strategy":"two_pool","pools":["p0-a","p0-b"],"input_raw":500000,"output_raw":516710,"net_raw":16610,"executable":false},"execution_enabled":false}

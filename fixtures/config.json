@@ -1,0 +1,1 @@
+{"Base":"USD","Pools":[{"ID":"p0-a","A":"USD","B":"T0","RA":100000000,"RB":100000000,"FeeBPS":30},{"ID":"p0-b","A":"USD","B":"T0","RA":105000000,"RB":100000000,"FeeBPS":30}],"Sizes":[1000,10000,50000,100000,500000],"FixedCost":100,"MinNet":1,"MaxAgeMS":1000,"MaxRoutes":100000,"MaxHops":3}

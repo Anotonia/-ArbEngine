@@ -1,0 +1,14 @@
+PASS known quote
+PASS full uint64 exactness
+PASS 10000 randomized quotes vs independent arbitrary precision
+PASS discovery incremental
+PASS gap and sticky halt
+PASS atomic invalid batch
+PASS duplicate pool update
+PASS stale future reorg
+PASS triangle
+PASS four hop opt-in
+PASS cost filter
+PASS route cap fail closed
+PASS batch route dedup
+13 tests passed
