@@ -1,0 +1,26 @@
+{
+  "ChainID": 1,
+  "Base": "0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2",
+  "Pools": [
+    {
+      "Address": "0xb4e16d0168e52d35cacd2c6185b44281ec28c9dc",
+      "Token0": "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48",
+      "Token1": "0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2",
+      "FeeBPS": 30
+    },
+    {
+      "Address": "0x397ff1542f962076d0bfe58ea045ffa2d347aca0",
+      "Token0": "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48",
+      "Token1": "0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2",
+      "FeeBPS": 30
+    }
+  ],
+  "Sizes": ["10000000000000000", "100000000000000000", "1000000000000000000", "5000000000000000000"],
+  "MinNet": "1000000000000000",
+  "ExtraCost": "0",
+  "PriorityFee": "1000000000",
+  "GasUnits": 250000,
+  "MaxAgeMS": 30000,
+  "MaxRoutes": 1000,
+  "MaxHops": 2
+}

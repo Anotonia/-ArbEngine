@@ -1,18 +1,419 @@
-#define BOOST_BIND_GLOBAL_PLACEHOLDERS
 #include "engine.hpp"
-#include <boost/property_tree/json_parser.hpp>
-#include <iostream>
-#include <sstream>
+#include "json.hpp"
+#include "rpc.hpp"
+#include "shadow_runtime.hpp"
+
+#include <charconv>
+#include <cstdio>
+#include <cstdlib>
+#include <fstream>
 #include <iomanip>
-namespace pt=boost::property_tree;using namespace arb;
-// JSON is parsed outside timed core; string escaping for evidence output.
-std::string esc(const std::string& s){std::ostringstream o;o<<'"';for(unsigned char c:s){if(c=='"'||c=='\\')o<<'\\'<<c;else if(c<32)o<<"\\u"<<std::hex<<std::setw(4)<<std::setfill('0')<<int(c)<<std::dec;else o<<c;}o<<'"';return o.str();}
-void emit(const Engine& e,const Result& r){std::cout<<"{\"seq\":"<<r.seq<<",\"routes_evaluated\":"<<r.evaluated<<",\"positive_routes\":"<<r.positive<<",\"compute_ns\":"<<r.ns;if(r.best){auto b=*r.best;auto &p=e.routes()[b.route];std::cout<<",\"best_affected_route\":{\"strategy\":"<<esc(p.n==2?"two_pool":p.n==3?"triangle":"four_hop")<<",\"pools\":[";for(unsigned j=0;j<p.n;++j){if(j)std::cout<<',';std::cout<<esc(e.pools()[p.legs[j].pool].id);}std::cout<<"],\"input_raw\":"<<b.input<<",\"output_raw\":"<<b.output<<",\"net_raw\":"<<b.net<<",\"executable\":false}";}std::cout<<",\"execution_enabled\":false}\n";}
-U u(const pt::ptree& t,const char* key){auto s=t.get<std::string>(key);if(s.empty()||s.find_first_not_of("0123456789")!=std::string::npos)throw std::runtime_error("invalid unsigned integer");return std::stoull(s);}
-Config config(const std::string& f){pt::ptree t;pt::read_json(f,t);Config c{t.get<std::string>("Base"),{},{},u(t,"FixedCost"),u(t,"MinNet"),t.get<I>("MaxAgeMS"),u(t,"MaxRoutes"),t.get<unsigned>("MaxHops",3)};for(auto &v:t.get_child("Pools")){auto &p=v.second;c.pools.push_back({p.get<std::string>("ID"),p.get<std::string>("A"),p.get<std::string>("B"),u(p,"RA"),u(p,"RB"),u(p,"FeeBPS")});}for(auto &v:t.get_child("Sizes")){auto s=v.second.get_value<std::string>();if(s.empty()||s.find_first_not_of("0123456789")!=std::string::npos)throw std::runtime_error("invalid size");c.sizes.push_back(std::stoull(s));}return c;}
-Event event(const std::string& line){pt::ptree t;std::istringstream s(line);pt::read_json(s,t);Event e{u(t,"Seq"),t.get<I>("AsOfMS"),t.get<bool>("Reorg"),{}};for(auto &v:t.get_child("Updates")){auto &p=v.second;e.updates.push_back({p.get<std::string>("ID"),u(p,"RA"),u(p,"RB")});}return e;}
-int main(int argc,char**argv){try{std::string mode="demo",path;int n=100,count=10000;unsigned hops=3;for(int i=1;i<argc;++i){std::string k=argv[i];if(i+1==argc)throw std::runtime_error("missing argument");std::string v=argv[++i];if(k=="--mode")mode=v;else if(k=="--config")path=v;else if(k=="--tokens")n=std::stoi(v);else if(k=="--events")count=std::stoi(v);else if(k=="--hops")hops=std::stoul(v);else throw std::runtime_error("unknown argument");}
- if(mode=="stream"){Engine e(config(path));std::string line;while(std::getline(std::cin,line)){emit(e,e.apply(event(line),now_ms()));}if(std::cin.bad())throw std::runtime_error("input failure");return 0;}
- if(mode=="demo"){Engine e(fixture(3,hops));auto t=now_ms();emit(e,e.apply({1,t,false,{{"p0-a",100000000,100000000}}},t));return 0;}
- if(mode!="bench"||n<1||n>1000||count<1||count>1000000)throw std::runtime_error("invalid benchmark config");Engine e(fixture(n,hops));std::vector<I> lat;lat.reserve(count);std::size_t total=0,pos=0;auto start=Clock::now();for(int i=0;i<count;++i){auto &p=e.pools()[i%e.pools().size()];I t=now_ms();auto r=e.apply({U(i+1),t,false,{{p.id,p.ra+U(i%2),p.rb}}},t);lat.push_back(r.ns);total+=r.evaluated;pos+=r.positive;}double sec=std::chrono::duration<double>(Clock::now()-start).count();std::sort(lat.begin(),lat.end());auto q=[&](double x){return lat[std::size_t((lat.size()-1)*x)]/1e6;};std::cout<<std::setprecision(10)<<"{\"mode\":\"synthetic_local_compute_only\",\"pools\":"<<e.pools().size()<<",\"registered_routes\":"<<e.routes().size()<<",\"events\":"<<count<<",\"route_evaluations\":"<<total<<",\"positive_route_evaluations\":"<<pos<<",\"p50_ms\":"<<q(.5)<<",\"p95_ms\":"<<q(.95)<<",\"p99_ms\":"<<q(.99)<<",\"max_ms\":"<<q(1)<<",\"events_per_second\":"<<count/sec<<",\"execution_enabled\":false}\n";
- }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}}
+#include <iostream>
+#include <memory>
+#include <span>
+#include <thread>
+#include <unordered_set>
+
+#include <fcntl.h>
+#include <unistd.h>
+
+namespace {
+
+using namespace arb;
+using namespace arb::live;
+
+constexpr std::size_t max_config_bytes = 256 * 1024;
+constexpr std::size_t max_stream_line_bytes = 1024 * 1024;
+
+std::optional<std::string> input_line(std::istream& source) {
+    std::string line;
+    char byte;
+    while (source.get(byte)) {
+        if (byte == '\n') return line;
+        if (line.size() == max_stream_line_bytes) throw std::runtime_error("stream line too large");
+        line.push_back(byte);
+    }
+    if (source.bad() || !source.eof()) throw std::runtime_error("stream input failed");
+    if (line.empty()) return std::nullopt;
+    return line;
+}
+
+Json::Value read_config(const std::string& path) {
+    std::ifstream input(path, std::ios::binary);
+    if (!input) throw std::runtime_error("cannot open configuration");
+    std::string bytes(max_config_bytes + 1, '\0');
+    input.read(bytes.data(), bytes.size());
+    if (input.bad() || !input.eof()) throw std::runtime_error("configuration exceeds size limit or read failed");
+    bytes.resize(static_cast<std::size_t>(input.gcount()));
+    auto config = json::parse(bytes);
+    if (!config.isObject()) throw std::runtime_error("configuration must be a JSON object");
+    return config;
+}
+
+const Json::Value& field(const Json::Value& object, const char* key) {
+    if (!object.isObject() || !object.isMember(key)) {
+        throw std::runtime_error(std::string("missing field ") + key);
+    }
+    return object[key];
+}
+
+std::string string_field(const Json::Value& object, const char* key) {
+    const auto& value = field(object, key);
+    if (!value.isString()) throw std::runtime_error(std::string("expected string in ") + key);
+    return value.asString();
+}
+
+Amount raw_amount(const Json::Value& value) {
+    if (value.isString()) return parse_amount(value.asString());
+    if (value.type() == Json::uintValue || value.type() == Json::intValue) {
+        if (value.isUInt64()) return value.asUInt64();
+    }
+    throw std::runtime_error("expected unsigned integer or decimal string");
+}
+
+Amount amount_field(const Json::Value& object, const char* key) {
+    return raw_amount(field(object, key));
+}
+
+U unsigned_field(const Json::Value& object, const char* key) {
+    const auto value = amount_field(object, key);
+    if (value > std::numeric_limits<U>::max()) {
+        throw std::runtime_error(std::string("integer exceeds uint64 in ") + key);
+    }
+    return static_cast<U>(value);
+}
+
+I signed_field(const Json::Value& object, const char* key) {
+    const auto& value = field(object, key);
+    if (value.type() == Json::stringValue) {
+        const auto text = value.asString();
+        I integer;
+        const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), integer);
+        if (error == std::errc{} && end == text.data() + text.size()) return integer;
+    }
+    if ((value.type() == Json::intValue || value.type() == Json::uintValue) && value.isInt64()) {
+        return value.asInt64();
+    }
+    throw std::runtime_error(std::string("expected signed integer in ") + key);
+}
+
+const Json::Value& array_field(const Json::Value& object, const char* key) {
+    const auto& value = field(object, key);
+    if (!value.isArray()) throw std::runtime_error(std::string("expected array in ") + key);
+    return value;
+}
+
+void allow_fields(const Json::Value& object, std::initializer_list<std::string_view> names) {
+    if (!object.isObject()) throw std::runtime_error("expected an object in configuration");
+    for (const auto& member : object.getMemberNames()) {
+        if (std::find(names.begin(), names.end(), member) == names.end()) {
+            throw std::runtime_error("unknown shadow configuration field");
+        }
+    }
+}
+
+std::string address_field(const Json::Value& object, const char* key) {
+    auto address = string_field(object, key);
+    if (address.size() != 42 || address.substr(0, 2) != "0x" ||
+        address.find_first_not_of("0123456789abcdefABCDEF", 2) != std::string::npos) {
+        throw std::runtime_error(std::string("invalid Ethereum address in ") + key);
+    }
+    for (auto& digit : address) {
+        if (digit >= 'A' && digit <= 'F') digit = static_cast<char>(digit - 'A' + 'a');
+    }
+    if (address == "0x0000000000000000000000000000000000000000") {
+        throw std::runtime_error("zero Ethereum address");
+    }
+    return address;
+}
+
+std::vector<Amount> input_sizes(const Json::Value& config) {
+    std::vector<Amount> sizes;
+    for (const auto& size : array_field(config, "Sizes")) sizes.push_back(raw_amount(size));
+    return sizes;
+}
+
+unsigned config_hops(const Json::Value& config) {
+    if (!config.isMember("MaxHops")) return 3;
+    const auto hops = unsigned_field(config, "MaxHops");
+    if (hops < 2 || hops > 4) throw std::runtime_error("MaxHops must be 2, 3 or 4");
+    return static_cast<unsigned>(hops);
+}
+
+LiveConfig live_config(const std::string& config_path) {
+    const auto config = read_config(config_path);
+    allow_fields(config, {"ChainID", "Base", "Pools", "Sizes", "MinNet", "ExtraCost", "PriorityFee",
+                          "GasUnits", "MaxAgeMS", "MaxRoutes", "MaxHops"});
+    const auto size_limit = unsigned_field(config, "MaxRoutes");
+    if (size_limit < 1 || size_limit > 100000) throw std::runtime_error("invalid MaxRoutes");
+    LiveConfig live{unsigned_field(config, "ChainID"), address_field(config, "Base"), {},
+                    input_sizes(config), amount_field(config, "MinNet"), amount_field(config, "ExtraCost"),
+                    amount_field(config, "PriorityFee"), unsigned_field(config, "GasUnits"),
+                    signed_field(config, "MaxAgeMS"), static_cast<std::size_t>(size_limit), config_hops(config)};
+    if (live.chain_id != 1 || live.base != weth_mainnet || !live.min_net ||
+        live.sizes.empty() || live.sizes.size() > 64 || !live.gas_units ||
+        live.max_age_ms < 1 || live.max_age_ms > 300000 ||
+        std::any_of(live.sizes.begin(), live.sizes.end(), [](Amount size) { return !size; })) {
+        throw std::runtime_error("invalid Ethereum shadow configuration");
+    }
+
+    std::unordered_set<std::string> addresses;
+    const auto& pools = array_field(config, "Pools");
+    if (pools.size() < 2 || pools.size() > 64) throw std::runtime_error("shadow requires 2 to 64 pools");
+    for (const auto& pool : pools) {
+        allow_fields(pool, {"Address", "Token0", "Token1", "FeeBPS"});
+        PoolSpec spec{address_field(pool, "Address"), address_field(pool, "Token0"),
+                      address_field(pool, "Token1"), unsigned_field(pool, "FeeBPS")};
+        if (spec.token0 >= spec.token1 || spec.fee_bps >= 10000 || !addresses.insert(spec.address).second) {
+            throw std::runtime_error("invalid or duplicate V2 pool configuration");
+        }
+        live.pools.push_back(std::move(spec));
+    }
+    return live;
+}
+
+Config offline_config(const std::string& path) {
+    const auto t = read_config(path);
+    const auto cap = unsigned_field(t, "MaxRoutes");
+    if (cap > std::numeric_limits<std::size_t>::max()) throw std::runtime_error("invalid MaxRoutes");
+    Config config{string_field(t, "Base"), {}, input_sizes(t), amount_field(t, "FixedCost"),
+                  amount_field(t, "MinNet"), signed_field(t, "MaxAgeMS"), static_cast<std::size_t>(cap),
+                  config_hops(t)};
+    for (const auto& pool : array_field(t, "Pools")) {
+        config.pools.push_back({string_field(pool, "ID"), string_field(pool, "A"),
+                                string_field(pool, "B"), amount_field(pool, "RA"),
+                                amount_field(pool, "RB"), unsigned_field(pool, "FeeBPS")});
+    }
+    return config;
+}
+
+Event stream_event(std::string_view line) {
+    const auto t = json::parse(line);
+    const auto& reorg = field(t, "Reorg");
+    const auto reorg_text = reorg.isString() ? reorg.asString() : "";
+    if (!reorg.isBool() && reorg_text != "true" && reorg_text != "false") {
+        throw std::runtime_error("expected boolean in Reorg");
+    }
+    Event event{unsigned_field(t, "Seq"), signed_field(t, "AsOfMS"),
+                reorg.isBool() ? reorg.asBool() : reorg_text == "true", {}};
+    for (const auto& update : array_field(t, "Updates")) {
+        event.updates.push_back({string_field(update, "ID"), amount_field(update, "RA"), amount_field(update, "RB")});
+    }
+    return event;
+}
+
+void emit_offline(const Engine& engine, const Result& result) {
+    Json::Value row(Json::objectValue);
+    row["seq"] = Json::UInt64(result.seq);
+    row["routes_evaluated"] = Json::UInt64(result.evaluated);
+    row["positive_routes"] = Json::UInt64(result.positive);
+    row["compute_ns"] = Json::Int64(result.ns);
+    row["execution_enabled"] = false;
+    if (result.best) {
+        const auto& best = *result.best;
+        const auto& route = engine.routes()[best.route];
+        Json::Value entry(Json::objectValue);
+        entry["strategy"] = route.n == 2 ? "two_pool" : route.n == 3 ? "triangle" : "four_hop";
+        entry["pools"] = Json::Value(Json::arrayValue);
+        for (unsigned index = 0; index < route.n; ++index) {
+            entry["pools"].append(engine.pools()[route.legs[index].pool].id);
+        }
+        // Keep v0.3.0 numeric JSON for values representable as uint64.
+        const auto raw = [](Amount amount) {
+            return amount <= std::numeric_limits<U>::max()
+                ? Json::Value(Json::UInt64(amount)) : Json::Value(to_decimal(amount));
+        };
+        entry["input_raw"] = raw(best.input);
+        entry["output_raw"] = raw(best.output);
+        entry["net_raw"] = raw(best.net);
+        entry["executable"] = false;
+        row["best_affected_route"] = std::move(entry);
+    }
+    std::cout << json::serialize(row) << '\n';
+}
+
+struct Options {
+    std::string mode = "demo";
+    std::string config;
+    std::string rpc_url;
+    std::string archive;
+    U tokens = 100;
+    U events = 10000;
+    U hops = 3;
+    U blocks = 10;
+    U poll_ms = 500;
+    U timeout_ms = 120000;
+};
+
+U option_integer(std::string_view text, U minimum, U maximum) {
+    const auto value = parse_amount(text);
+    if (value < minimum || value > maximum) throw std::runtime_error("number outside option range");
+    return static_cast<U>(value);
+}
+
+Options parse_options(std::span<char*> args) {
+    Options options;
+    std::unordered_set<std::string_view> seen;
+    for (std::size_t i = 0; i < args.size(); ++i) {
+        std::string_view key(args[i]);
+        if (key == "--replay") key = "--archive";
+        if (!seen.insert(key).second) throw std::runtime_error("duplicate option");
+        if (++i == args.size()) throw std::runtime_error("missing option value");
+        const std::string_view value(args[i]);
+        if (key == "--mode") options.mode = value;
+        else if (key == "--config") options.config = value;
+        else if (key == "--rpc-url") options.rpc_url = value;
+        else if (key == "--archive") options.archive = value;
+        else if (key == "--tokens") options.tokens = option_integer(value, 1, 1000);
+        else if (key == "--events") options.events = option_integer(value, 1, 1000000);
+        else if (key == "--hops") options.hops = option_integer(value, 2, 4);
+        else if (key == "--blocks") options.blocks = option_integer(value, 1, 10000);
+        else if (key == "--poll-ms") options.poll_ms = option_integer(value, 10, 10000);
+        else if (key == "--timeout-ms") options.timeout_ms = option_integer(value, 100, 86400000);
+        else throw std::runtime_error("unknown argument");
+    }
+    if (options.mode == "shadow" || options.mode == "replay") {
+        if (options.config.empty() || options.archive.empty()) throw std::runtime_error("shadow and replay require configuration and archive");
+    }
+    return options;
+}
+
+class ArchiveBuffer final : public std::streambuf {
+public:
+    explicit ArchiveBuffer(const std::string& path) : file_(open_archive(path)) {}
+
+    void finish() {
+        if (std::fclose(file_.release()) != 0) throw std::runtime_error("cannot finalize archive");
+    }
+
+protected:
+    std::streamsize xsputn(const char* data, std::streamsize size) override {
+        return static_cast<std::streamsize>(std::fwrite(data, 1, static_cast<std::size_t>(size), file_.get()));
+    }
+
+    int_type overflow(int_type value) override {
+        if (traits_type::eq_int_type(value, traits_type::eof())) return traits_type::not_eof(value);
+        return std::fputc(traits_type::to_char_type(value), file_.get()) == EOF ? traits_type::eof() : value;
+    }
+
+    int sync() override { return std::fflush(file_.get()) == 0 ? 0 : -1; }
+
+private:
+    static std::FILE* open_archive(const std::string& path) {
+        const int fd = ::open(path.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+        if (fd < 0) throw std::runtime_error("cannot exclusively create archive");
+        auto* file = ::fdopen(fd, "wb");
+        if (!file) {
+            ::close(fd);
+            throw std::runtime_error("cannot initialize archive");
+        }
+        return file;
+    }
+
+    struct CloseFile {
+        void operator()(std::FILE* file) const noexcept { std::fclose(file); }
+    };
+    std::unique_ptr<std::FILE, CloseFile> file_;
+};
+
+void run_shadow(const Options& options) {
+    const auto mode = options.mode == "shadow" ? ShadowMode::live : ShadowMode::replay;
+    try {
+        const auto config = live_config(options.config);
+        if (mode == ShadowMode::replay) {
+            std::ifstream input(options.archive, std::ios::binary);
+            if (!input) throw std::runtime_error("cannot open replay archive");
+            ShadowSession session(config, mode, std::cout);
+            bool accepted = false;
+            while (auto row = read_snapshot(input)) {
+                accepted = session.ingest(std::move(row->snapshot), row->evidence) || accepted;
+            }
+            if (!accepted) throw std::runtime_error("empty replay archive");
+            return;
+        }
+
+        const char* endpoint_env = std::getenv("ARBENGINE_RPC_URL");
+        const std::string endpoint = options.rpc_url.empty() && endpoint_env ? endpoint_env : options.rpc_url;
+        if (endpoint.empty()) throw std::runtime_error("RPC endpoint is required");
+        RpcSource rpc(endpoint, config);
+        ArchiveBuffer archive_buffer(options.archive);
+        std::ostream archive(&archive_buffer);
+        const auto evidence_class = rpc.loopback_fixture() ? DataEvidence::loopback_fixture
+                                                          : DataEvidence::endpoint_snapshot;
+        ShadowSession session(config, mode, std::cout, &archive, evidence_class);
+        const auto deadline = Clock::now() + std::chrono::milliseconds(options.timeout_ms);
+        U accepted = 0;
+        while (accepted < options.blocks) {
+            if (Clock::now() >= deadline) throw std::runtime_error("shadow deadline reached");
+            auto snapshot = rpc.poll(deadline);
+            if (Clock::now() >= deadline) throw std::runtime_error("shadow deadline reached");
+            if (snapshot && session.ingest(std::move(*snapshot))) ++accepted;
+            if (accepted < options.blocks) {
+                std::this_thread::sleep_until(std::min(deadline, Clock::now() + std::chrono::milliseconds(options.poll_ms)));
+            }
+        }
+        archive_buffer.finish();
+    } catch (const std::exception& error) {
+        write_shadow_failure(std::cout, mode, error.what());
+        throw;
+    }
+}
+
+void benchmark(const Options& options) {
+    Engine engine(fixture(static_cast<int>(options.tokens), static_cast<unsigned>(options.hops)));
+    std::vector<I> latency;
+    latency.reserve(options.events);
+    std::size_t evaluations = 0;
+    std::size_t positive = 0;
+    const auto start = Clock::now();
+    for (U index = 0; index < options.events; ++index) {
+        const auto& pool = engine.pools()[index % engine.pools().size()];
+        const auto observed = now_ms();
+        const auto result = engine.apply({index + 1, observed, false,
+                                         {{pool.id, pool.ra + index % 2, pool.rb}}}, observed);
+        latency.push_back(result.ns);
+        evaluations += result.evaluated;
+        positive += result.positive;
+    }
+    const auto seconds = std::chrono::duration<double>(Clock::now() - start).count();
+    std::sort(latency.begin(), latency.end());
+    const auto percentile = [&](double p) {
+        return latency[static_cast<std::size_t>((latency.size() - 1) * p)] / 1e6;
+    };
+    std::cout << std::setprecision(10)
+              << "{\"mode\":\"synthetic_local_compute_only\",\"pools\":" << engine.pools().size()
+              << ",\"registered_routes\":" << engine.routes().size()
+              << ",\"events\":" << options.events << ",\"route_evaluations\":" << evaluations
+              << ",\"positive_route_evaluations\":" << positive << ",\"p50_ms\":" << percentile(.5)
+              << ",\"p95_ms\":" << percentile(.95) << ",\"p99_ms\":" << percentile(.99)
+              << ",\"max_ms\":" << percentile(1) << ",\"events_per_second\":" << options.events / seconds
+              << ",\"execution_enabled\":false}\n";
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+    try {
+        const auto options = parse_options({argv + 1, static_cast<std::size_t>(argc - 1)});
+        if (options.mode == "shadow" || options.mode == "replay") {
+            run_shadow(options);
+        } else if (options.mode == "stream") {
+            Engine engine(offline_config(options.config));
+            while (const auto line = input_line(std::cin)) {
+                emit_offline(engine, engine.apply(stream_event(*line), now_ms()));
+            }
+        } else if (options.mode == "demo") {
+            Engine engine(fixture(3, static_cast<unsigned>(options.hops)));
+            const auto time = now_ms();
+            emit_offline(engine, engine.apply({1, time, false, {{"p0-a", 100000000, 100000000}}}, time));
+        } else if (options.mode == "bench") {
+            benchmark(options);
+        } else {
+            throw std::runtime_error("invalid mode");
+        }
+        return 0;
+    } catch (const std::exception& error) {
+        std::cerr << error.what() << '\n';
+        return 1;
+    }
+}

@@ -1,29 +1,61 @@
-# ArbEngine v0.3.0 — C++20 research runtime
+# ArbEngine v0.3.1-rc.1
 
-C++ is the primary language for the event-driven engine. This release migrates the Go v0.2 core, adds optional four-hop simple cycles and preallocated incremental scratch storage. It is an offline/read-only research prototype; no network adapter, signing, wallet, live order submission or autonomous Agent is implemented. All candidates are explicitly non-executable. The v0.1 Python market-discovery client is not yet ported.
+C++20 read-only Ethereum V2 arbitrage research engine. This iteration adds block-hash-anchored pool snapshots, exact integer quotes, deterministic shadow intents, snapshot replay, and chronological policy evaluation. The repository history preserves the imported C++ v0.3.0 at tag `v0.3.0`.
 
-## Build and run
-Requires CMake >= 3.16, C++20 compiler (GCC or Clang), and Boost headers (Multiprecision and PropertyTree). On macOS, if needed: `xcode-select --install` and `brew install cmake boost`. Apple Silicon not tested in this release.
+## Build and verify
+
+Requirements are GCC or Clang on a 64-bit platform with `unsigned __int128`, libcurl ≥ 7.85, libcrypto ≥ 1.1, JsonCpp ≥ 1.9.4 and Python 3 for verification. The local evidence was recorded on Linux with GCC 14.2.
 
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --parallel
 ctest --test-dir build --output-on-failure
+```
+
+The Makefile builds the same targets on workspaces without CMake.
+
+```sh
+make -j4
+make check
+make evidence
 ./build/arbengine --mode demo
-./build/arbengine --mode bench --tokens 100 --events 10000
-./build/arbengine --mode bench --tokens 100 --events 10000 --hops 4
+./build/arbengine --mode bench --tokens 100 --events 10000 --hops 3
 ./build/arbengine --mode stream --config fixtures/config.json
 ```
 
-Stream input: one JSON object per line, compatible with v0.2 fields: Seq (starts at 1), AsOfMS (current Unix milliseconds), Reorg (boolean), Updates (array of ID, RA, RB). Example shape (replace AsOfMS with current time): `{"Seq":1,"AsOfMS":0,"Reorg":false,"Updates":[{"ID":"p0-a","RA":100000000,"RB":100000000}]}`. Config uses raw integer units, base-token denomination for Sizes, FixedCost and MinNet; MaxHops defaults to 3, can be 2–4. Caller must ensure authoritative coherent initial state and ordered atomic updates. The JSON parser is not hardened for untrusted feeds. No dynamic gas, execution probability or all-in cost model; configured fixed cost is a placeholder. No V3/V4, stable curves, fee-on-transfer or other unusual token behavior. Raw reserves and amounts limited to uint64; intermediates use checked 128-bit arithmetic or uint256 fallback. Many real pools exceed uint64, so this is not yet chain-ready. Strategy search is bounded enumeration of simple cycles, plus a discrete configured size grid, not discovery of new strategy mechanisms or continuous size optimization.
+The original stream format takes one JSON object per line. Configured amounts and legacy event reserve amounts can use unsigned decimal strings. The legacy output keeps numeric JSON for values up to uint64 and uses decimal strings for larger values. The benchmark measures the legacy incremental synthetic path, excluding RPC, EVM, network and submission.
 
-## Evidence
-13 test groups, including 10,000 seeded randomized quote comparisons against arbitrary precision reference; AddressSanitizer/UndefinedBehaviorSanitizer test run; local JSONL stream test. See evidence/. Synthetic performance comparison: 299 pools, 992 routes, 10,000 events, five sizes, three runs per implementation in the same container (sequential, uncontrolled scheduling). C++ median P50 0.752 us, P95 0.796 us, P99 1.063 us; Go medians 22.267, 60.455, 195.763 us. C++ median throughput 1,084,448 events/s, Go 33,331. Both report 92,844 route evaluations and 26,556 positive route evaluations per run; this is not proof of equivalence for every possible input. Measurements exclude feed, serialization, network, EVM simulation and real transaction execution. Comparison combines language and algorithm/data structure changes, not a pure language benchmark. Four-hop run separately: 1776 routes, P99 3.469 us. Synthetic benchmark does not establish a profitable strategy or attainable live capture rate.
+## Ethereum shadow capture
 
-## Architecture and next gates
-- C++ data plane: verified read-only WebSocket/RPC feeds, block-hash anchored snapshots, replay, resync, telemetry; not yet implemented.
-- C++ compute plane: protocol-aware quoting, wider EVM amounts, bounded dynamic route registry; current V2 core is implemented.
-- Strategy plane: asynchronous research, hypothesis generation, replay, out-of-sample and shadow validation, versioned strategy registry; not yet implemented. LLM out of hot path.
-- Risk/execution plane: independent simulator, signed policy approval, constrained capital and kill switch; not implemented. Separate approval and audit before any live trading.
+Use an Ethereum mainnet HTTPS RPC endpoint supporting JSON-RPC batches and EIP-1898 block-hash `eth_call`. Configure `ARBENGINE_RPC_URL` in the operator environment. The sample config contains the Uniswap V2 and SushiSwap V2 USDC/WETH pair contracts. Size, cost and minimum net are configured in raw WETH units. The sample inputs and gas assumptions are research parameters.
 
-Sequence gap, stale/future timestamp, duplicate pool update, unknown pool, invalid batch or reorg halts core. Rebuild only from a new verified snapshot. No automatic recovery, durable checkpoint, source authentication or chain-consistency verification yet. Results refer to the best affected route, not a globally maintained ranking.
+```sh
+./build/arbengine --mode shadow --config fixtures/ethereum-weth-usdc-v2.json \
+  --archive market-blocks.jsonl --blocks 10 --poll-ms 500 --timeout-ms 180000 \
+  > shadow-decisions.jsonl
+
+./build/arbengine --mode replay --config fixtures/ethereum-weth-usdc-v2.json \
+  --archive market-blocks.jsonl > replay-decisions.jsonl
+
+python3 tools/evolve.py --engine build/arbengine \
+  --config fixtures/ethereum-weth-usdc-v2.json --archive market-blocks.jsonl
+```
+
+Each capture creates a new archive with owner-only permissions. Each accepted row anchors pool token ordering and V2 reserves to the same header hash. The adapter rereads the canonical header before admission. Gaps, conflicting heads, stale data and unusable RPC responses terminate the run with a nonzero exit. Existing archive rows remain available for diagnosis and replay. A new run starts from a newly verified snapshot. The current feed polls the head and reads full snapshots. WebSocket logs, automated backfill and resynchronization are tracked separately.
+
+`core_ns` measures route evaluation and reserve application. `acquisition_ns` measures RPC polling and validation for the admitted block. `observation_age_ms` is measured from the reported block timestamp. Replay uses the original observation time and recomputes the decision. It does not recompute the remote acquisition latency.
+
+Candidate output is a typed unsigned analysis plan. Each leg is requoted from the same snapshot. The estimate uses the EIP-1559 next-block base fee upper bound, a configured tip, gas units and optional extra cost. Quote exactness covers the V2 constant-product formula and configured pool fee. EVM simulation, inclusion, failed-transaction costs and realized P&L remain separate acceptance gates. All candidates have `executable=false`, and the CLI emits `execution_enabled=false`.
+
+The endpoint-snapshot label describes the transport. Independently comparing canonical headers and states against a second provider is required for a stronger mainnet evidence claim. The loopback fixture runs with synthetic values and is labeled `loopback_fixture`.
+
+## Delivery evidence
+
+- [Engineering dependencies and gates](docs/DELIVERY.md)
+- [v0.3.1-rc.1 acceptance](evidence/v0.3.1/ACCEPTANCE.md)
+- [Ethereum JSON-RPC](https://ethereum.org/en/developers/docs/apis/json-rpc/)
+- [EIP-1898 canonical block references](https://eips.ethereum.org/EIPS/eip-1898)
+- [EIP-1559 fee formula](https://eips.ethereum.org/EIPS/eip-1559)
+- [Uniswap V2 pricing](https://developers.uniswap.org/docs/protocols/v2/concepts/pricing)
+- [Uniswap V2 sample pair](https://etherscan.io/address/0xb4e16d0168e52d35cacd2c6185b44281ec28c9dc)
+- [SushiSwap V2 sample pair](https://www.sushi.com/ethereum/pool/v2/0x397ff1542f962076d0bfe58ea045ffa2d347aca0)

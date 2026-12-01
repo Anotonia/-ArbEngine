@@ -1,13 +1,58 @@
 cmake_minimum_required(VERSION 3.16)
-project(ArbEngine VERSION 0.3.0 LANGUAGES CXX)
+project(ArbEngine VERSION 0.3.1 LANGUAGES CXX)
+
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
-find_package(Boost REQUIRED)
-add_library(arbcore INTERFACE)
-target_include_directories(arbcore INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/src ${Boost_INCLUDE_DIRS})
-add_executable(arbengine src/main.cpp)
-target_link_libraries(arbengine PRIVATE arbcore)
-add_executable(arb_tests tests/test.cpp)
-target_link_libraries(arb_tests PRIVATE arbcore)
-enable_testing()
-add_test(NAME arb_tests COMMAND arb_tests)
+set(CMAKE_CXX_EXTENSIONS OFF)
+option(ARBENGINE_SANITIZERS "Enable address and undefined-behavior sanitizers" OFF)
+
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+  add_compile_options(-Wall -Wextra)
+  if(ARBENGINE_SANITIZERS)
+    add_compile_options(-fsanitize=address,undefined -fno-omit-frame-pointer)
+    add_link_options(-fsanitize=address,undefined)
+  endif()
+elseif(ARBENGINE_SANITIZERS)
+  message(FATAL_ERROR "ARBENGINE_SANITIZERS requires GCC or Clang")
+endif()
+
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(ARBCURL REQUIRED IMPORTED_TARGET libcurl>=7.85)
+pkg_check_modules(ARBCRYPTO REQUIRED IMPORTED_TARGET libcrypto>=1.1)
+pkg_check_modules(ARBJSON REQUIRED IMPORTED_TARGET jsoncpp>=1.9.4)
+
+add_library(arbcore STATIC src/amount.cpp)
+target_include_directories(arbcore PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_link_libraries(arbcore PUBLIC PkgConfig::ARBCRYPTO)
+
+add_executable(arbengine
+  src/main.cpp
+  src/rpc.cpp
+  src/shadow_runtime.cpp
+  src/shadow_execution.cpp
+)
+target_link_libraries(arbengine PRIVATE arbcore PkgConfig::ARBCURL PkgConfig::ARBJSON)
+
+include(CTest)
+if(BUILD_TESTING)
+  find_package(Python3 REQUIRED COMPONENTS Interpreter)
+  add_executable(arb_tests tests/test.cpp)
+  target_link_libraries(arb_tests PRIVATE arbcore)
+  add_test(NAME arb_tests COMMAND arb_tests)
+  add_executable(shadow_execution_tests tests/test_shadow_execution.cpp src/shadow_execution.cpp)
+  target_link_libraries(shadow_execution_tests PRIVATE arbcore)
+  add_test(NAME shadow_execution_tests COMMAND shadow_execution_tests)
+  add_test(
+    NAME quote_reference
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_quote_reference.py $<TARGET_FILE:arb_tests>
+  )
+  add_test(
+    NAME shadow_rpc_integration
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_live.py $<TARGET_FILE:arbengine>
+  )
+  add_test(NAME evolution_replay COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_evolution.py)
+  set_tests_properties(quote_reference shadow_rpc_integration evolution_replay PROPERTIES
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    TIMEOUT 90
+  )
+endif()

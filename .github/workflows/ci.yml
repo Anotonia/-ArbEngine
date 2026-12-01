@@ -1,0 +1,62 @@
+name: ArbEngine CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: GCC Release
+            artifact: gcc-release
+            compiler: g++
+            build_type: Release
+            sanitizers: 'OFF'
+          - name: Clang ASan and UBSan
+            artifact: clang-sanitizers
+            compiler: clang++
+            build_type: Debug
+            sanitizers: 'ON'
+    env:
+      CXX: ${{ matrix.compiler }}
+      UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake pkg-config libcurl4-openssl-dev libssl-dev libjsoncpp-dev
+      - name: Configure and compile
+        shell: bash
+        run: |
+          mkdir -p build/evidence
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} -DARBENGINE_SANITIZERS=${{ matrix.sanitizers }} 2>&1 | tee build/evidence/configure.txt
+          cmake --build build --parallel 2>&1 | tee build/evidence/build.txt
+      - name: Test core, replay and local RPC
+        shell: bash
+        run: ctest --test-dir build --output-on-failure --verbose 2>&1 | tee build/evidence/tests.txt
+      - name: Record synthetic benchmark samples
+        if: matrix.artifact == 'gcc-release'
+        run: bash tools/record_benchmarks.sh build/arbengine build/evidence
+      - name: Record loopback shadow and replay
+        if: matrix.artifact == 'gcc-release'
+        run: python3 tests/run_fixture.py build/arbengine build/evidence/fixture
+      - name: Upload verification evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arbengine-${{ matrix.artifact }}
+          path: build/evidence/
+          if-no-files-found: warn
