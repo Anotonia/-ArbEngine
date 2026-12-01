@@ -60,6 +60,7 @@ check: all
 	$(PYTHON) tests/test_evolution.py
 	$(PYTHON) tests/test_compare_policies.py
 	$(PYTHON) tests/test_survival.py $(BUILD_DIR)/arbengine
+	$(PYTHON) tests/test_workbench.py $(BUILD_DIR)/arbengine
 
 evidence: check
 	CXX='$(CXX)' bash tools/record_benchmarks.sh $(BUILD_DIR)/arbengine $(BUILD_DIR)/evidence

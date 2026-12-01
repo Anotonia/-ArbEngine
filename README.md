@@ -95,6 +95,20 @@ The report matches origin candidates across scenarios and independently checks t
 
 Target reserves represent the end of the target block. Timing tests compare timestamps and do not infer builder deadlines or knowledge of that block's reserves before it occurred. Slippage-rejected quotes can retain diagnostic net amounts, and the feasible-net aggregate counts only modeled survivors. The study does not simulate transaction ordering, contract execution, reverts, builder competition, gas consumed or fills.
 
+## Quant Workbench
+
+Launch the local workbench after compiling the engine. The overview includes 18 validated scenarios with a shared observable target window, first-of-reserve-episode views, a rejection breakdown and exact raw-amount CSV exports. Quote efficiency shows the matched cache and sizing tests from v0.3.3.
+
+```sh
+python3 -m console.workbench --engine build/arbengine
+```
+
+Open [the local workbench](http://127.0.0.1:8765) on the same machine. Recompute runs the C++ stress command and the independent integer verifier. The default source is the included synthetic archive. To use your own v1 snapshots, supply both `--config market.json` and `--archive market-blocks.jsonl`. Each session verifies the archive and config at startup and checks them again before each run. Source labels describe the archive's declared provenance.
+
+Add `--export ArbEngine-Quant-Workbench.html` to generate a single offline file with current verified results. An exported file supports scenario comparisons, filters, drill-down and CSV. Treat the export as a copy of the archived evidence it contains.
+
+The server binds to loopback. Its read-only replay endpoint is limited to the scenario parameters and trusted paths selected at launch.
+
 ## Delivery evidence
 
 - [Engineering dependencies and gates](docs/DELIVERY.md)

@@ -68,7 +68,10 @@ if(BUILD_TESTING)
   add_test(NAME survival_archive
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_survival.py $<TARGET_FILE:arbengine>
   )
-  set_tests_properties(quote_reference shadow_rpc_integration shadow_recovery evolution_replay quant_comparison survival_archive PROPERTIES
+  add_test(NAME quant_workbench
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_workbench.py $<TARGET_FILE:arbengine>
+  )
+  set_tests_properties(quote_reference shadow_rpc_integration shadow_recovery evolution_replay quant_comparison survival_archive quant_workbench PROPERTIES
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
     TIMEOUT 90
   )
