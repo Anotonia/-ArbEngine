@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(ArbEngine VERSION 0.3.4 LANGUAGES CXX)
+project(ArbEngine VERSION 0.3.6 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -71,7 +71,13 @@ if(BUILD_TESTING)
   add_test(NAME quant_workbench
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_workbench.py $<TARGET_FILE:arbengine>
   )
-  set_tests_properties(quote_reference shadow_rpc_integration shadow_recovery evolution_replay quant_comparison survival_archive quant_workbench PROPERTIES
+  add_test(NAME stress_batch
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_stress_batch.py $<TARGET_FILE:arbengine>
+  )
+  add_test(NAME strategy_batch
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_strategy_batch.py $<TARGET_FILE:arbengine>
+  )
+  set_tests_properties(quote_reference shadow_rpc_integration shadow_recovery evolution_replay quant_comparison survival_archive quant_workbench stress_batch strategy_batch PROPERTIES
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
     TIMEOUT 90
   )

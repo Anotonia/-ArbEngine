@@ -66,6 +66,17 @@ class WorkbenchAcceptance(unittest.TestCase):
         self.assertFalse(result["execution_enabled"])
         self.assertIsNone(result["realized_pnl"])
 
+    def test_strategy_batch_is_a_real_read_only_run(self):
+        request = Request(self.url + "/api/strategies", data=b'{"limit":18}',
+                          headers={"Content-Type": "application/json", "Origin": self.url})
+        with self.net.open(request, timeout=16) as response:
+            result = json.load(response)
+        self.assertEqual(result["generation"]["training_candidates"], 18)
+        self.assertGreater(result["generation"]["outcome_driven_candidates"], 0)
+        self.assertEqual(result["holdout"]["champion"]["metrics"]["quote_work"]["leg_quotes"], 280)
+        self.assertFalse(result["activation_enabled"])
+        self.assertFalse(result["execution_enabled"])
+
     def test_rejects_unexpected_config_and_cross_origin(self):
         params = {"horizon": 1, "slippage": 50, "latency": 250}
         for payload, origin, status in (

@@ -4,6 +4,7 @@
 #include "shadow_runtime.hpp"
 #include "survival.hpp"
 
+#include <algorithm>
 #include <array>
 #include <deque>
 #include <istream>
@@ -49,66 +50,50 @@ struct Pending {
     bool starts_reserve_episode;
 };
 
+Json::Value work_json(const QuoteWork& work) {
+    Json::Value row(Json::objectValue);
+    row["grid_probes"] = Json::UInt64(work.grid_probes);
+    row["refinement_probes"] = Json::UInt64(work.refinement_probes);
+    row["leg_quotes"] = Json::UInt64(work.leg_quotes);
+    row["cache_hits"] = Json::UInt64(work.cache_hits);
+    return row;
+}
+
 class StressStudy {
 public:
-    StressStudy(const LiveConfig& config, const StressOptions& options, std::ostream& output)
-        : config_(config), options_(options), output_(output) {
-        for (const char* status : statuses) {
-            counts_[status] = Json::UInt64(0);
-            episode_counts_[status] = Json::UInt64(0);
+    StressStudy(const StressOptions& scenario, std::ostream& evidence) : options(scenario), output(evidence) {
+        for (const auto* status : statuses) {
+            counts[status] = Json::UInt64(0);
+            episode_counts[status] = Json::UInt64(0);
         }
     }
 
-    void observe(const Snapshot& snapshot, const ShadowDecision& decision, DataEvidence evidence) {
-        evidence_ = evidence;
-        ++blocks_;
-        if (!pending_.empty()) {
-            const auto elapsed = snapshot.block.height - pending_.front().frozen.intent.height;
-            if (elapsed > options_.horizon_blocks) throw std::logic_error("missed stress target block");
-            if (elapsed == options_.horizon_blocks) {
-                record(pending_.front(), &snapshot);
-                pending_.pop_front();
-                ++assessed_;
-            }
-        }
-
-        bool starts_episode = previous_reserves_.empty();
-        if (starts_episode) previous_reserves_.resize(snapshot.updates.size());
-        for (std::size_t i = 0; i < snapshot.updates.size(); ++i) {
-            const auto& update = snapshot.updates[i];
-            const auto current = std::pair{update.ra, update.rb};
-            starts_episode = starts_episode || current != previous_reserves_[i];
-            previous_reserves_[i] = current;
-        }
-        if (decision.intent) {
-            pending_.push_back({freeze_quote(snapshot, decision, options_.slippage_bps), starts_episode});
-            ++candidate_blocks_;
-        }
+    void set_scenario(Json::Value& row) const {
+        row["horizon_blocks"] = options.horizon_blocks;
+        row["slippage_bps"] = options.slippage_bps;
+        row["decision_latency_ms"] = Json::Int64(options.decision_latency_ms);
     }
 
-    void finish() {
-        if (!blocks_) throw std::runtime_error("empty stress archive");
-        for (const auto& pending : pending_) record(pending, nullptr);
-        auto summary = common_fields(evidence_);
-        summary["record"] = "shadow_stress_summary";
-        summary["blocks"] = Json::UInt64(blocks_);
-        summary["candidate_blocks"] = Json::UInt64(candidate_blocks_);
-        summary["assessed"] = Json::UInt64(assessed_);
-        summary["counts"] = counts_;
-        summary["episode_counts"] = episode_counts_;
-        summary["horizon_blocks"] = options_.horizon_blocks;
-        summary["slippage_bps"] = options_.slippage_bps;
-        summary["decision_latency_ms"] = Json::Int64(options_.decision_latency_ms);
-        emit(output_, summary);
-        output_.flush();
-        if (!output_) throw std::runtime_error("shadow stress journal flush failed");
+    void summarize(U blocks, U candidates, DataEvidence evidence, const QuoteWork& work) const {
+        auto row = common_fields(evidence);
+        row["record"] = "shadow_stress_summary";
+        row["blocks"] = Json::UInt64(blocks);
+        row["candidate_blocks"] = Json::UInt64(candidates);
+        row["assessed"] = Json::UInt64(assessed);
+        row["counts"] = counts;
+        row["episode_counts"] = episode_counts;
+        row["quote_work"] = work_json(work);
+        set_scenario(row);
+        emit(output, row);
     }
 
-private:
-    void record(const Pending& pending, const Snapshot* target) {
+    void record(const Pending& pending, const Snapshot* target, const SurvivalResult* assessment,
+                I elapsed_ns, I shared_latency, DataEvidence evidence, bool batch) {
         const auto& frozen = pending.frozen;
         const auto& intent = frozen.intent;
-        auto row = common_fields(evidence_);
+        auto row = common_fields(evidence);
+        if (batch) set_scenario(row);
+        const auto minimum = slippage_minimum(intent.output, options.slippage_bps);
         row["record"] = "shadow_stress_tick";
         row["origin_height"] = Json::UInt64(intent.height);
         row["origin_hash"] = intent.block_hash;
@@ -116,7 +101,7 @@ private:
         row["origin_net_raw"] = to_decimal(intent.model_net);
         row["input_raw"] = to_decimal(intent.input);
         row["quoted_output_raw"] = to_decimal(intent.output);
-        row["frozen_min_out_raw"] = to_decimal(frozen.min_output);
+        row["frozen_min_out_raw"] = to_decimal(minimum);
         row["frozen_max_fee_per_gas_raw"] = to_decimal(frozen.max_fee_per_gas);
         row["starts_reserve_episode"] = pending.starts_reserve_episode;
 
@@ -141,10 +126,19 @@ private:
         row["target_net_raw"] = Json::Value();
         row["reprice_ns"] = Json::Value();
         if (target) {
-            const auto begin = Clock::now();
-            const auto observation = assess_quote(config_, frozen, *target, options_.decision_latency_ms);
-            row["reprice_ns"] = Json::Int64(
-                std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - begin).count());
+            ++assessed;
+            auto observation = *assessment;
+            const auto latency_delta = options.decision_latency_ms - shared_latency;
+            if (observation.time_budget_ms <= latency_delta) {
+                observation = {SurvivalStatus::too_late, {}, {}, {}, observation.time_budget_ms - latency_delta};
+            } else {
+                observation.time_budget_ms -= latency_delta;
+                if (observation.output && *observation.output < minimum) {
+                    observation.status = SurvivalStatus::slippage_rejected;
+                }
+            }
+            if (observation.output) ++repriced;
+            row["reprice_ns"] = Json::Int64(elapsed_ns);
             decision = survival_status_name(observation.status);
             row["target_height"] = Json::UInt64(target->block.height);
             row["target_hash"] = target->block.hash;
@@ -158,44 +152,167 @@ private:
             }
         }
         row["decision"] = decision;
-        counts_[decision] = Json::UInt64(counts_[decision].asUInt64() + 1);
+        counts[decision] = Json::UInt64(counts[decision].asUInt64() + 1);
         if (pending.starts_reserve_episode) {
-            episode_counts_[decision] = Json::UInt64(episode_counts_[decision].asUInt64() + 1);
+            episode_counts[decision] = Json::UInt64(episode_counts[decision].asUInt64() + 1);
         }
-        emit(output_, row);
+        emit(output, row);
+    }
+
+
+    StressOptions options;
+    U assessed = 0;
+    U repriced = 0;
+
+private:
+    std::ostream& output;
+    Json::Value counts{Json::objectValue};
+    Json::Value episode_counts{Json::objectValue};
+};
+
+struct HorizonGroup {
+    std::vector<std::size_t> studies;
+    I shared_latency = 300000;
+};
+
+class StressBatch {
+public:
+    StressBatch(const LiveConfig& config, std::span<const StressOptions> options, std::ostream& output, bool batch)
+        : config_(config), output_(output), batch_(batch) {
+        if (options.empty() || options.size() > 64) throw std::invalid_argument("invalid scenario count");
+        for (const auto& option : options) {
+            const auto horizon = option.horizon_blocks;
+            if (!horizon || horizon >= groups_.size() || option.slippage_bps > 10000 ||
+                option.decision_latency_ms < 0 || option.decision_latency_ms > 300000) {
+                throw std::invalid_argument("invalid stress study options");
+            }
+            auto& group = groups_[horizon];
+            group.studies.push_back(studies_.size());
+            group.shared_latency = std::min(group.shared_latency, option.decision_latency_ms);
+            studies_.emplace_back(option, output_);
+            max_horizon_ = std::max(max_horizon_, horizon);
+        }
+    }
+
+    void observe(const Snapshot& snapshot, const ShadowDecision& decision, DataEvidence evidence, const QuoteWork& work) {
+        evidence_ = evidence;
+        ++blocks_;
+        total_work_.grid_probes += work.grid_probes;
+        total_work_.refinement_probes += work.refinement_probes;
+        total_work_.leg_quotes += work.leg_quotes;
+        total_work_.cache_hits += work.cache_hits;
+        for (const auto& pending : pending_) {
+            const auto horizon = snapshot.block.height - pending.frozen.intent.height;
+            if (horizon > max_horizon_) throw std::logic_error("missed stress target block");
+            const auto& group = groups_[horizon];
+            if (group.studies.empty()) continue;
+            const auto start = Clock::now();
+            const auto assessment = assess_quote(config_, pending.frozen, snapshot, group.shared_latency);
+            const auto elapsed = std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now()-start).count();
+            ++evaluations_;
+            if (assessment.output) ++reprices_;
+            for (const auto index : group.studies) {
+                studies_[index].record(pending, &snapshot, &assessment, elapsed, group.shared_latency, evidence_, batch_);
+            }
+        }
+        if (!pending_.empty() && snapshot.block.height - pending_.front().frozen.intent.height == max_horizon_) {
+            pending_.pop_front();
+        }
+        const bool starts_episode = changed_reserves(snapshot);
+        if (decision.intent) {
+            pending_.push_back({freeze_quote(snapshot, decision, 10000), starts_episode});
+            ++candidate_blocks_;
+        }
+        last_height_ = snapshot.block.height;
+    }
+
+    void finish() {
+        if (!blocks_) throw std::runtime_error("empty stress archive");
+        U assessments = 0;
+        U logical_reprices = 0;
+        for (auto& study : studies_) {
+            for (const auto& pending : pending_) {
+                if (last_height_ - pending.frozen.intent.height < study.options.horizon_blocks) {
+                    study.record(pending, nullptr, nullptr, 0, 0, evidence_, batch_);
+                }
+            }
+            assessments += study.assessed;
+            logical_reprices += study.repriced;
+            study.summarize(blocks_, candidate_blocks_, evidence_, total_work_);
+        }
+        if (batch_) {
+            auto row = common_fields(evidence_);
+            row["record"] = "shadow_stress_batch_summary";
+            row["blocks"] = Json::UInt64(blocks_);
+            row["scenarios"] = Json::UInt64(studies_.size());
+            row["candidate_blocks"] = Json::UInt64(candidate_blocks_);
+            row["assessments"] = Json::UInt64(assessments);
+            row["assessment_evaluations"] = Json::UInt64(evaluations_);
+            row["reprice_evaluations"] = Json::UInt64(reprices_);
+            row["reused_assessments"] = Json::UInt64(assessments - evaluations_);
+            row["reused_reprices"] = Json::UInt64(logical_reprices - reprices_);
+            row["quote_work"] = work_json(total_work_);
+            emit(output_, row);
+        }
+        output_.flush();
+        if (!output_) throw std::runtime_error("shadow stress journal flush failed");
+    }
+
+private:
+    bool changed_reserves(const Snapshot& snapshot) {
+        bool changed = previous_reserves_.empty();
+        if (changed) previous_reserves_.resize(snapshot.updates.size());
+        for (std::size_t i = 0; i < snapshot.updates.size(); ++i) {
+            const auto& update = snapshot.updates[i];
+            const auto current = std::pair{update.ra, update.rb};
+            changed = changed || current != previous_reserves_[i];
+            previous_reserves_[i] = current;
+        }
+        return changed;
     }
 
     const LiveConfig& config_;
-    StressOptions options_;
     std::ostream& output_;
+    bool batch_;
     DataEvidence evidence_ = DataEvidence::unclassified;
+    unsigned max_horizon_ = 0;
+    std::array<HorizonGroup, 17> groups_;
+    std::vector<StressStudy> studies_;
     std::deque<Pending> pending_;
     std::vector<std::pair<Amount, Amount>> previous_reserves_;
+    QuoteWork total_work_;
     U blocks_ = 0;
+    U last_height_ = 0;
     U candidate_blocks_ = 0;
-    U assessed_ = 0;
-    Json::Value counts_{Json::objectValue};
-    Json::Value episode_counts_{Json::objectValue};
+    U evaluations_ = 0;
+    U reprices_ = 0;
 };
+
+void run(const LiveConfig& config, std::istream& archive, std::ostream& evidence,
+         std::span<const StressOptions> options, bool batch) {
+    ShadowSession session(config, ShadowMode::stress, evidence);
+    StressBatch study(config, options, evidence, batch);
+    while (auto row = read_snapshot(archive)) {
+        ShadowDecision decision{};
+        QuoteWork work;
+        if (!session.ingest(std::move(row->snapshot), row->evidence, CapturePath::poll, &decision, &work)) {
+            throw std::logic_error("stress archive did not admit its next snapshot");
+        }
+        study.observe(session.last_snapshot(), decision, row->evidence, work);
+    }
+    study.finish();
+}
 
 }  // namespace
 
 void run_shadow_stress(const LiveConfig& config, std::istream& archive, std::ostream& evidence,
                        const StressOptions& options) {
-    if (!options.horizon_blocks || options.horizon_blocks > 16 || options.slippage_bps > 10000 ||
-        options.decision_latency_ms < 0 || options.decision_latency_ms > 300000) {
-        throw std::invalid_argument("invalid stress study options");
-    }
-    ShadowSession session(config, ShadowMode::stress, evidence);
-    StressStudy study(config, options, evidence);
-    while (auto row = read_snapshot(archive)) {
-        ShadowDecision decision{};
-        if (!session.ingest(std::move(row->snapshot), row->evidence, CapturePath::poll, &decision)) {
-            throw std::logic_error("stress archive did not admit its next snapshot");
-        }
-        study.observe(session.last_snapshot(), decision, row->evidence);
-    }
-    study.finish();
+    run(config, archive, evidence, std::span(&options, 1), false);
+}
+
+void run_shadow_stress_batch(const LiveConfig& config, std::istream& archive, std::ostream& evidence,
+                             std::span<const StressOptions> options) {
+    run(config, archive, evidence, options, true);
 }
 
 }  // namespace arb::live

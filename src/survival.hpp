@@ -29,6 +29,7 @@ struct SurvivalResult {
     I time_budget_ms;
 };
 
+Amount slippage_minimum(Amount output, unsigned slippage_bps);
 FrozenQuote freeze_quote(const Snapshot& snapshot, const ShadowDecision& decision, unsigned slippage_bps);
 
 // Reprices a frozen route against the target's end-of-block reserves. This is an

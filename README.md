@@ -109,6 +109,19 @@ Add `--export ArbEngine-Quant-Workbench.html` to generate a single offline file 
 
 The server binds to loopback. Its read-only replay endpoint is limited to the scenario parameters and trusted paths selected at launch.
 
+## Strategy batches
+
+The workbench's strategy page runs a two-generation tournament. The first generation varies grids, route depth and minimum net inside the configured market envelope. The second uses survivor sizes or margins observed in training. Each candidate is ranked by target-block modeled net per 100 observable training origins, reserve-episode modeled net, and exact leg quotes. Only the frozen champion and the configured baseline see the separate holdout archive. Results enter a review shortlist.
+
+```sh
+python3 tools/strategy_batch.py --engine build/arbengine --config market.json --archive market-blocks.jsonl --max-candidates 18 --workers 2
+./build/arbengine --mode stress-batch --config market.json --archive market-blocks.jsonl --horizons 1,2,4 --slippages 50,200 --latencies 0,250,15000
+```
+
+The native batch streams all scenarios through one archive read and one origin selection. It shares target repricing across slippage and latency settings for the same origin and target. Work counters separate logical assessments, physical assessments and net quote reuse. The last JSONL record is the batch summary. Batch repricing latency on individual scenario rows refers to the shared calculation. The workbench uses the batched route for its 18-scenario catalog and verifies every scenario independently. Strategy jobs use one stress process per strategy and bound the number of concurrent jobs.
+
+See [v0.3.6 acceptance](evidence/v0.3.6/ACCEPTANCE.md) for reproduction and limits.
+
 ## Delivery evidence
 
 - [Engineering dependencies and gates](docs/DELIVERY.md)

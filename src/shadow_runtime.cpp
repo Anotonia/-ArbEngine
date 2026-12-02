@@ -295,7 +295,7 @@ void ShadowSession::seed_engine(const Snapshot& snapshot) {
 }
 
 bool ShadowSession::ingest(Snapshot snapshot, std::optional<DataEvidence> archived_evidence,
-                           CapturePath capture_path, ShadowDecision* decision_out) {
+                           CapturePath capture_path, ShadowDecision* decision_out, QuoteWork* work_out) {
     if (halted_) throw std::runtime_error("shadow session halted; restart from a fresh snapshot");
     try {
         if (mode_ == ShadowMode::live && archived_evidence) {
@@ -336,6 +336,7 @@ bool ShadowSession::ingest(Snapshot snapshot, std::optional<DataEvidence> archiv
             emit_line(evidence_, tick_record(snapshot, effective_evidence, mode_, capture_path, analysis, decision));
         }
         if (decision_out) *decision_out = std::move(decision);
+        if (work_out) *work_out = analysis.quote_work;
         data_evidence_ = effective_evidence;
         previous_ = std::move(snapshot);
         return true;

@@ -1,15 +1,14 @@
 """Build and run the local ArbEngine quantitative workbench."""
-from argparse import ArgumentParser
+from argparse import ArgumentParser, Namespace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import io
-import itertools
 import json
 from pathlib import Path
 import subprocess
 from threading import Lock
 from time import perf_counter_ns
 
-from tools import compare_policies, compare_survival, evolve
+from tools import compare_policies, compare_survival, evolve, strategy_batch
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -75,11 +74,25 @@ class Workbench:
         if self.dataset["built_in"] and read_json(MARKET / "fixture.json")["archive_sha256"] != self.archive_hash:
             raise ValueError("fixture archive digest mismatch")
 
-    def run(self, scenario):
+    def verify_inputs(self):
         if evolve.sha256(self.archive_path) != self.archive_hash or self.config_path.read_bytes() != self.config:
             raise RuntimeError("验证数据已变更，请重启工作台。")
         if evolve.sha256(self.engine) != self.engine_hash:
             raise RuntimeError("引擎已变更，请重启工作台。")
+
+    def scenario_payload(self, scenario, ticks, rows, duration):
+        return scenario.settings() | {
+            "study": compare_survival.describe_scenario(ticks, self.archive, max(HORIZONS)),
+            "rows": [compact(row) for row in rows],
+            "wall_ns": duration,
+            "engine_sha256": self.engine_hash,
+            "archive_sha256": self.archive_hash,
+            "execution_enabled": False,
+            "realized_pnl": None,
+        }
+
+    def run(self, scenario):
+        self.verify_inputs()
         start = perf_counter_ns()
         process = subprocess.run(
             [str(self.engine), "--mode", "stress", "--config", str(self.config_path), "--archive", str(self.archive_path),
@@ -91,24 +104,29 @@ class Workbench:
         ticks = compare_survival.read_result(
             io.BytesIO(process.stdout), self.archive, self.market, self.refinements, scenario,
         )
-        rows = [compact(row) for row in evolve.records(io.BytesIO(process.stdout))
-                if row["record"] == "shadow_stress_tick"]
-        return scenario.settings() | {
-            "study": compare_survival.describe_scenario(ticks, self.archive, max(HORIZONS)),
-            "rows": rows,
-            "wall_ns": duration,
-            "engine_sha256": self.engine_hash,
-            "archive_sha256": self.archive_hash,
-            "execution_enabled": False,
-            "realized_pnl": None,
-        }
+        rows = (row for row in evolve.records(io.BytesIO(process.stdout)) if row["record"] == "shadow_stress_tick")
+        return self.scenario_payload(scenario, ticks, rows, duration)
+
+    def strategies(self, limit):
+        self.verify_inputs()
+        return strategy_batch.run(Namespace(
+            engine=self.engine, config=self.config_path, archive=self.archive_path, max_candidates=limit,
+            max_blocks=2000, workers=2, train_percent=65, timeout=15,
+        ))
 
     def build(self, live):
+        self.verify_inputs()
+        start = perf_counter_ns()
+        results, batch = compare_survival.run_batch(
+            self.engine, self.config_path, self.archive_path, self.archive, self.market, self.refinements,
+            HORIZONS, SLIPPAGES, LATENCIES, 30,
+        )
+        batch["verified_wall_ns"] = perf_counter_ns() - start
         scenarios = {}
         origins = None
-        for horizon, slippage, latency in itertools.product(HORIZONS, SLIPPAGES, LATENCIES):
-            scenario = self.run(compare_survival.Scenario(horizon, slippage, latency))
-            rows = scenario.pop("rows")
+        for scenario, (ticks, rows) in results.items():
+            payload = self.scenario_payload(scenario, ticks, rows, None)
+            rows = payload.pop("rows")
             origin_map = {
                 row["origin_height"]: {field: row[field] for field in ORIGIN_FIELDS}
                 for row in rows
@@ -117,11 +135,13 @@ class Workbench:
                 origins = origin_map
             elif origins != origin_map:
                 raise ValueError("origin candidates changed across scenarios")
-            scenario["outcomes"] = [[row[field] for field in OUTCOME_FIELDS] for row in rows]
-            scenarios[f"{horizon}/{slippage}/{latency}"] = scenario
+            payload["outcomes"] = [[row[field] for field in OUTCOME_FIELDS] for row in rows]
+            scenarios[f"{scenario.horizon}/{scenario.slippage_bps}/{scenario.latency_ms}"] = payload
         data = {
             "live": live,
             "scenarios": scenarios,
+            "batch": batch,
+            "strategy": self.strategies(18) if self.dataset["built_in"] else None,
             "origins": origins,
             "outcome_fields": OUTCOME_FIELDS,
             "block_hashes": {row.block.height: row.block.hash for row in self.archive},
@@ -164,7 +184,7 @@ def serve(workbench, port):
             origin = self.headers.get("Origin")
             if not self.authorized_host() or origin not in (None, f"http://{self.headers.get('Host')}"):
                 return self.reply_json(403, {"error": "仅允许同源重算。"})
-            if self.path != "/api/runs":
+            if self.path not in ("/api/runs", "/api/strategies"):
                 return self.reply_json(404, {"error": "接口不存在。"})
             if self.headers.get_content_type() != "application/json":
                 return self.reply_json(415, {"error": "请发送 JSON 参数。"})
@@ -173,14 +193,22 @@ def serve(workbench, port):
                 if not 1 <= length <= 1024:
                     raise ValueError("请求长度超出限制。")
                 self.connection.settimeout(4)
-                scenario = options(json.loads(self.rfile.read(length)))
+                payload = json.loads(self.rfile.read(length))
+                if self.path == "/api/runs":
+                    argument = options(payload)
+                else:
+                    if not isinstance(payload, dict) or set(payload) != {"limit"} or type(payload["limit"]) is not int:
+                        raise ValueError("invalid strategy batch")
+                    argument = payload["limit"]
+                    if argument not in (8, 12, 18, 24):
+                        raise ValueError("invalid strategy batch limit")
             except (ValueError, OSError):
                 return self.reply_json(400, {"error": "无效的情景参数。"})
             if not in_use.acquire(blocking=False):
                 return self.reply_json(429, {"error": "已有重算运行，请稍后重试。"})
             try:
-                result = workbench.run(scenario)
-            except (ValueError, RuntimeError, subprocess.SubprocessError, OSError):
+                result = workbench.run(argument) if self.path == "/api/runs" else workbench.strategies(argument)
+            except (ValueError, RuntimeError, KeyError, subprocess.SubprocessError, OSError):
                 return self.reply_json(502, {"error": "C++ 重算未通过，请检查本地引擎和归档。"})
             finally:
                 in_use.release()

@@ -1,0 +1,147 @@
+g++ -Isrc -I/usr/include/x86_64-linux-gnu -isystem /usr/include/mit-krb5 -I/usr/include/p11-kit-1  -isystem /opt/slicer/5.12.4/include  -std=c++20 -Wall -Wextra -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -fno-pie -MMD -MP -c src/main.cpp -o build-batch-san/src/main.o
+g++ -Isrc -I/usr/include/x86_64-linux-gnu -isystem /usr/include/mit-krb5 -I/usr/include/p11-kit-1  -isystem /opt/slicer/5.12.4/include  -std=c++20 -Wall -Wextra -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -fno-pie -MMD -MP -c src/rpc.cpp -o build-batch-san/src/rpc.o
+g++ -Isrc -I/usr/include/x86_64-linux-gnu -isystem /usr/include/mit-krb5 -I/usr/include/p11-kit-1  -isystem /opt/slicer/5.12.4/include  -std=c++20 -Wall -Wextra -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -fno-pie -MMD -MP -c src/shadow_capture.cpp -o build-batch-san/src/shadow_capture.o
+g++ -Isrc -I/usr/include/x86_64-linux-gnu -isystem /usr/include/mit-krb5 -I/usr/include/p11-kit-1  -isystem /opt/slicer/5.12.4/include  -std=c++20 -Wall -Wextra -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -fno-pie -MMD -MP -c src/shadow_runtime.cpp -o build-batch-san/src/shadow_runtime.o
+g++ -Isrc -I/usr/include/x86_64-linux-gnu -isystem /usr/include/mit-krb5 -I/usr/include/p11-kit-1  -isystem /opt/slicer/5.12.4/include  -std=c++20 -Wall -Wextra -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -fno-pie -MMD -MP -c src/shadow_execution.cpp -o build-batch-san/src/shadow_execution.o
+g++ -Isrc -I/usr/include/x86_64-linux-gnu -isystem /usr/include/mit-krb5 -I/usr/include/p11-kit-1  -isystem /opt/slicer/5.12.4/include  -std=c++20 -Wall -Wextra -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -fno-pie -MMD -MP -c src/shadow_stress.cpp -o build-batch-san/src/shadow_stress.o
+g++ -Isrc -I/usr/include/x86_64-linux-gnu -isystem /usr/include/mit-krb5 -I/usr/include/p11-kit-1  -isystem /opt/slicer/5.12.4/include  -std=c++20 -Wall -Wextra -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -fno-pie -MMD -MP -c src/survival.cpp -o build-batch-san/src/survival.o
+g++ -Isrc -I/usr/include/x86_64-linux-gnu -isystem /usr/include/mit-krb5 -I/usr/include/p11-kit-1  -isystem /opt/slicer/5.12.4/include  -std=c++20 -Wall -Wextra -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -fno-pie -MMD -MP -c src/ws_heads.cpp -o build-batch-san/src/ws_heads.o
+g++ -Isrc -I/usr/include/x86_64-linux-gnu -isystem /usr/include/mit-krb5 -I/usr/include/p11-kit-1  -isystem /opt/slicer/5.12.4/include  -std=c++20 -Wall -Wextra -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -fno-pie -MMD -MP -c src/amount.cpp -o build-batch-san/src/amount.o
+g++ -Isrc -I/usr/include/x86_64-linux-gnu -isystem /usr/include/mit-krb5 -I/usr/include/p11-kit-1  -isystem /opt/slicer/5.12.4/include  -std=c++20 -Wall -Wextra -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -fno-pie -MMD -MP -c tests/test.cpp -o build-batch-san/tests/test.o
+g++ -Isrc -I/usr/include/x86_64-linux-gnu -isystem /usr/include/mit-krb5 -I/usr/include/p11-kit-1  -isystem /opt/slicer/5.12.4/include  -std=c++20 -Wall -Wextra -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -fno-pie -MMD -MP -c tests/test_shadow_execution.cpp -o build-batch-san/tests/test_shadow_execution.o
+g++ -Isrc -I/usr/include/x86_64-linux-gnu -isystem /usr/include/mit-krb5 -I/usr/include/p11-kit-1  -isystem /opt/slicer/5.12.4/include  -std=c++20 -Wall -Wextra -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -fno-pie -MMD -MP -c tests/test_quant.cpp -o build-batch-san/tests/test_quant.o
+g++ -fsanitize=address,undefined -no-pie build-batch-san/src/main.o build-batch-san/src/rpc.o build-batch-san/src/shadow_capture.o build-batch-san/src/shadow_runtime.o build-batch-san/src/shadow_execution.o build-batch-san/src/shadow_stress.o build-batch-san/src/survival.o build-batch-san/src/ws_heads.o build-batch-san/src/amount.o -lcurl -lcrypto  /usr/lib/gcc/x86_64-linux-gnu/14/../../../x86_64-linux-gnu/libjsoncpp.so.26  -o build-batch-san/arbengine
+g++ -fsanitize=address,undefined -no-pie build-batch-san/tests/test_shadow_execution.o build-batch-san/src/shadow_execution.o build-batch-san/src/amount.o -lcurl -lcrypto   -o build-batch-san/shadow_execution_tests
+g++ -fsanitize=address,undefined -no-pie build-batch-san/tests/test_quant.o build-batch-san/src/amount.o -lcurl -lcrypto   -o build-batch-san/quant_tests
+g++ -fsanitize=address,undefined -no-pie build-batch-san/tests/test.o build-batch-san/src/amount.o -lcurl -lcrypto   -o build-batch-san/arb_tests
+build-batch-san/arb_tests
+PASS known quote
+PASS full uint64 exactness
+PASS uint112 reserves and uint128 amount bounds
+PASS discovery incremental
+PASS gap and sticky halt
+PASS atomic invalid batch
+PASS duplicate pool update
+PASS stale future reorg
+PASS triangle
+PASS four hop opt-in
+PASS cost filter
+PASS per-event costs preserve configured default
+PASS route cap fail closed
+PASS batch route dedup
+14 tests passed
+build-batch-san/shadow_execution_tests
+PASS execution model: 10000 exact fee comparisons, overflow, intent integrity
+build-batch-san/quant_tests
+PASS bounded size search discovers known V2 interior
+PASS cached outputs re-filter against current cost
+PASS lazy seed, selective invalidation and affected-only tie-break
+PASS strict probe caps and uint128 bounds
+python3 tests/test_quote_reference.py build-batch-san/arb_tests
+PASS 12509 deterministic quotes versus Python integer reference
+python3 tests/test_live.py build-batch-san/arbengine
+test_adjacent_parent_mismatch_halts (__main__.ShadowAcceptance.test_adjacent_parent_mismatch_halts) ... ok
+test_conflicting_header_for_same_hash_halts (__main__.ShadowAcceptance.test_conflicting_header_for_same_hash_halts) ... ok
+test_existing_archive_is_never_replaced (__main__.ShadowAcceptance.test_existing_archive_is_never_replaced) ... ok
+test_height_gap_halts (__main__.ShadowAcceptance.test_height_gap_halts) ... ok
+test_invalid_or_unstable_canonical_data_halts (__main__.ShadowAcceptance.test_invalid_or_unstable_canonical_data_halts) ... ok
+test_pinned_live_shadow_exact_quote_and_replay (__main__.ShadowAcceptance.test_pinned_live_shadow_exact_quote_and_replay) ... ok
+test_replay_orders_pools_and_rejects_duplicate_block (__main__.ShadowAcceptance.test_replay_orders_pools_and_rejects_duplicate_block) ... ok
+test_replay_rejects_duplicate_pool_in_archive (__main__.ShadowAcceptance.test_replay_rejects_duplicate_pool_in_archive) ... ok
+test_same_height_reorg_halts (__main__.ShadowAcceptance.test_same_height_reorg_halts) ... ok
+test_slow_provider_cannot_extend_shadow_deadline (__main__.ShadowAcceptance.test_slow_provider_cannot_extend_shadow_deadline) ... ok
+test_stale_and_future_heads_halt (__main__.ShadowAcceptance.test_stale_and_future_heads_halt) ... ok
+test_wrong_chain_halts (__main__.ShadowAcceptance.test_wrong_chain_halts) ... ok
+
+----------------------------------------------------------------------
+Ran 12 tests in 1.320s
+
+OK
+python3 tests/test_recovery.py build-batch-san/arbengine
+test_backfill_verified_gap_and_replay_parity (__main__.RecoveryAcceptance.test_backfill_verified_gap_and_replay_parity) ... ok
+test_disconnected_tip_emits_no_gap_candidate (__main__.RecoveryAcceptance.test_disconnected_tip_emits_no_gap_candidate) ... ok
+test_future_tip_cannot_admit_partial_recovered_range (__main__.RecoveryAcceptance.test_future_tip_cannot_admit_partial_recovered_range) ... ok
+test_gap_above_limit_refused (__main__.RecoveryAcceptance.test_gap_above_limit_refused) ... ok
+test_retry_503_then_resume (__main__.RecoveryAcceptance.test_retry_503_then_resume) ... ok
+test_retry_after_interrupted_backfill_commits_once (__main__.RecoveryAcceptance.test_retry_after_interrupted_backfill_commits_once) ... ok
+test_retry_exhausted_stops_without_duplicate (__main__.RecoveryAcceptance.test_retry_exhausted_stops_without_duplicate) ... ok
+test_retry_rechecks_chain_identity_before_admitting_another_block (__main__.RecoveryAcceptance.test_retry_rechecks_chain_identity_before_admitting_another_block) ... ok
+test_semantic_error_never_retried (__main__.RecoveryAcceptance.test_semantic_error_never_retried) ... ok
+test_tip_reorg_during_final_recheck_leaves_no_gap_records (__main__.RecoveryAcceptance.test_tip_reorg_during_final_recheck_leaves_no_gap_records) ... ok
+test_websocket_disconnect_falls_back_and_reconnects (__main__.RecoveryAcceptance.test_websocket_disconnect_falls_back_and_reconnects) ... ok
+test_websocket_hint_cannot_override_http_canonical_head (__main__.RecoveryAcceptance.test_websocket_hint_cannot_override_http_canonical_head) ... ok
+
+----------------------------------------------------------------------
+Ran 12 tests in 1.196s
+
+OK
+python3 tests/test_evolution.py
+test_archive_rejects_reorg_gaps_chain_mixing_and_nonmonotonic_time (__main__.EvolutionTests.test_archive_rejects_reorg_gaps_chain_mixing_and_nonmonotonic_time) ... ok
+test_no_training_signal_leaves_holdout_unevaluated (__main__.EvolutionTests.test_no_training_signal_leaves_holdout_unevaluated) ... ok
+test_persistent_signal_only_shortlists_for_review (__main__.EvolutionTests.test_persistent_signal_only_shortlists_for_review) ... ok
+test_policy_generation_is_bounded_deduplicated_and_reproducible (__main__.EvolutionTests.test_policy_generation_is_bounded_deduplicated_and_reproducible) ... ok
+test_replay_rejects_duplicate_json_fields (__main__.EvolutionTests.test_replay_rejects_duplicate_json_fields) ... ok
+test_replay_rejects_omitted_mixed_or_unsafe_records (__main__.EvolutionTests.test_replay_rejects_omitted_mixed_or_unsafe_records) ... ok
+test_unclassified_archive_cannot_shortlist (__main__.EvolutionTests.test_unclassified_archive_cannot_shortlist) ... ok
+test_winner_is_selected_before_only_winner_observes_holdout (__main__.EvolutionTests.test_winner_is_selected_before_only_winner_observes_holdout) ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 2.081s
+
+OK
+python3 tests/test_compare_policies.py
+test_detects_cache_drift_and_refinement_regression (__main__.PairedTests.test_detects_cache_drift_and_refinement_regression) ... ok
+test_fees_match_odd_block_gas_limit (__main__.PairedTests.test_fees_match_odd_block_gas_limit) ... ok
+test_paired_report_separates_cache_benefits_and_modeled_net (__main__.PairedTests.test_paired_report_separates_cache_benefits_and_modeled_net) ... ok
+test_quote_repricing_rejects_bad_path_and_fixed_input (__main__.PairedTests.test_quote_repricing_rejects_bad_path_and_fixed_input) ... ok
+test_strict_pairing_and_exact_quote_cost (__main__.PairedTests.test_strict_pairing_and_exact_quote_cost) ... ok
+
+----------------------------------------------------------------------
+Ran 5 tests in 0.007s
+
+OK
+python3 tests/test_survival.py build-batch-san/arbengine
+test_configured_horizon_matches_exact_successor_and_censors_tail (__main__.SurvivalAcceptance.test_configured_horizon_matches_exact_successor_and_censors_tail) ... ok
+test_exact_frozen_path_price_fee_and_episode_counts (__main__.SurvivalAcceptance.test_exact_frozen_path_price_fee_and_episode_counts) ... ok
+test_fee_cap_exceeded_with_null_reprice (__main__.SurvivalAcceptance.test_fee_cap_exceeded_with_null_reprice) ... ok
+test_frozen_path_passes_slippage_but_fails_current_min_net (__main__.SurvivalAcceptance.test_frozen_path_passes_slippage_but_fails_current_min_net) ... ok
+test_negative_net_preserved_when_slippage_envelope_allows (__main__.SurvivalAcceptance.test_negative_net_preserved_when_slippage_envelope_allows) ... ok
+test_paired_study_uses_common_observable_denominator (__main__.SurvivalAcceptance.test_paired_study_uses_common_observable_denominator) ... ok
+test_slippage_rejects_origin_path_despite_reversed_target_opportunity (__main__.SurvivalAcceptance.test_slippage_rejects_origin_path_despite_reversed_target_opportunity) ... ok
+test_stale_reorg_and_internal_gap_do_not_assess_or_censor_a_target (__main__.SurvivalAcceptance.test_stale_reorg_and_internal_gap_do_not_assess_or_censor_a_target) ... ok
+test_target_fee_consumes_frozen_tip_without_increasing_cap (__main__.SurvivalAcceptance.test_target_fee_consumes_frozen_tip_without_increasing_cap) ... ok
+test_target_gas_limit_exceeded_is_counted_before_fee_cap (__main__.SurvivalAcceptance.test_target_gas_limit_exceeded_is_counted_before_fee_cap) ... ok
+test_zero_time_budget_is_late_before_gas_and_fee_checks (__main__.SurvivalAcceptance.test_zero_time_budget_is_late_before_gas_and_fee_checks) ... ok
+
+----------------------------------------------------------------------
+Ran 11 tests in 0.357s
+
+OK
+python3 tests/test_stress_batch.py build-batch-san/arbengine
+test_batch_is_semantically_identical_to_18_single_runs (__main__.StressBatchAcceptance.test_batch_is_semantically_identical_to_18_single_runs) ... ok
+test_invalid_archive_cannot_assess_or_right_censor (__main__.StressBatchAcceptance.test_invalid_archive_cannot_assess_or_right_censor) ... ok
+test_rejects_malformed_out_of_range_duplicate_and_excessive_lists (__main__.StressBatchAcceptance.test_rejects_malformed_out_of_range_duplicate_and_excessive_lists) ... ok
+test_short_archive_has_known_work_and_right_censor_counts (__main__.StressBatchAcceptance.test_short_archive_has_known_work_and_right_censor_counts) ... ok
+
+----------------------------------------------------------------------
+Ran 4 tests in 0.436s
+
+OK
+python3 tests/test_strategy_batch.py build-batch-san/arbengine
+test_holdout_only_perturbation_preserves_training_and_changes_holdout_result (__main__.StrategyBatchAcceptance.test_holdout_only_perturbation_preserves_training_and_changes_holdout_result) ... ok
+test_second_generation_retains_modeled_net_with_less_actual_work (__main__.StrategyBatchAcceptance.test_second_generation_retains_modeled_net_with_less_actual_work) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 2.915s
+
+OK
+python3 tests/test_workbench.py build-batch-san/arbengine
+test_actual_cpp_recompute_and_cohort (__main__.WorkbenchAcceptance.test_actual_cpp_recompute_and_cohort) ... ok
+test_compact_catalog_preserves_all_outcomes (__main__.WorkbenchAcceptance.test_compact_catalog_preserves_all_outcomes) ... ok
+test_rejects_unexpected_config_and_cross_origin (__main__.WorkbenchAcceptance.test_rejects_unexpected_config_and_cross_origin) ... ok
+test_strategy_batch_is_a_real_read_only_run (__main__.WorkbenchAcceptance.test_strategy_batch_is_a_real_read_only_run) ... ok
+
+----------------------------------------------------------------------
+Ran 4 tests in 2.367s
+
+OK

@@ -86,6 +86,14 @@ I decision_budget(I timestamp_ms, I observed_ms, I decision_latency_ms) {
 
 } // namespace
 
+Amount slippage_minimum(Amount output, unsigned slippage_bps) {
+    if (slippage_bps > bps_scale) throw std::invalid_argument("slippage exceeds 10000 bps");
+    // output - floor(output * slippage) keeps the rounded-up minimum output exact.
+    const Amount allowance = output / bps_scale * slippage_bps +
+                             output % bps_scale * slippage_bps / bps_scale;
+    return output - allowance;
+}
+
 FrozenQuote freeze_quote(const Snapshot& snapshot, const ShadowDecision& decision, unsigned slippage_bps) {
     if (slippage_bps > bps_scale || decision.rejection != ShadowRejection::none ||
         decision.cost.rejection != ShadowRejection::none || !decision.intent ||
@@ -102,11 +110,8 @@ FrozenQuote freeze_quote(const Snapshot& snapshot, const ShadowDecision& decisio
         throw std::invalid_argument("shadow quote differs from origin block or cost");
     }
 
-    // x - floor(x * slippage) is ceil(x * (1 - slippage)). The decomposition
-    // keeps the intermediate product bounded across the full Amount domain.
-    const Amount allowance = intent.output / bps_scale * slippage_bps +
-                             intent.output % bps_scale * slippage_bps / bps_scale;
-    return {intent, snapshot.observed_ms, decision.cost.max_fee_per_gas, intent.output - allowance};
+    return {intent, snapshot.observed_ms, decision.cost.max_fee_per_gas,
+            slippage_minimum(intent.output, slippage_bps)};
 }
 
 SurvivalResult assess_quote(const LiveConfig& config, const FrozenQuote& frozen,

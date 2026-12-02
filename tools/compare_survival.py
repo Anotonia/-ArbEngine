@@ -206,11 +206,15 @@ def counts(ticks):
     return {status: frequencies[status] for status in STATUSES}
 
 
-def read_result(handle, archive, market, refinements, scenario):
+def read_result(handle, archive, market, refinements, scenario, summary_out=None):
+    return validate_result(evolve.records(handle), archive, market, refinements, scenario, summary_out)
+
+
+def validate_result(rows, archive, market, refinements, scenario, summary_out=None):
     ticks = []
     summary = None
     base_height = archive[0].block.height
-    for row in evolve.records(handle):
+    for row in rows:
         if summary is not None:
             raise ValueError("stress produced records after its summary")
         if row.get("record") == "shadow_stress_summary":
@@ -237,10 +241,12 @@ def read_result(handle, archive, market, refinements, scenario):
         if not isinstance(values, dict) or set(values) != set(STATUSES):
             raise ValueError(f"missing stress {name}")
         exact_fields(values, expected)
+    if summary_out is not None:
+        summary_out.update(summary)
     return ticks
 
 
-def run_scenario(binary, config, archive_path, archive, market, refinements, scenario, timeout):
+def run_scenario(binary, config, archive_path, archive, market, refinements, scenario, timeout, summary_out=None):
     with tempfile.TemporaryFile() as logs:
         command = [
             str(binary), "--mode", "stress", "--config", str(config), "--archive", str(archive_path),
@@ -255,7 +261,58 @@ def run_scenario(binary, config, archive_path, archive, market, refinements, sce
         if status.returncode:
             raise ValueError(f"stress scenario exited {status.returncode} with {scenario.settings()}")
         logs.seek(0)
-        return read_result(logs, archive, market, refinements, scenario)
+        return read_result(logs, archive, market, refinements, scenario, summary_out)
+
+
+def run_batch(binary, config, archive_path, archive, market, refinements, horizons, slippages, latencies, timeout):
+    scenarios = [Scenario(*policy) for policy in itertools.product(horizons, slippages, latencies)]
+    rows = {scenario: [] for scenario in scenarios}
+    summary = None
+    with tempfile.TemporaryFile() as logs:
+        command = [
+            str(binary), "--mode", "stress-batch", "--config", str(config), "--archive", str(archive_path),
+            "--horizons", ",".join(map(str, horizons)), "--slippages", ",".join(map(str, slippages)),
+            "--latencies", ",".join(map(str, latencies)),
+        ]
+        status = subprocess.run(command, stdin=subprocess.DEVNULL, stdout=logs, stderr=subprocess.DEVNULL,
+                                timeout=timeout, check=False)
+        if status.returncode:
+            raise ValueError(f"stress-batch exited {status.returncode}")
+        logs.seek(0)
+        for row in evolve.records(logs):
+            if summary is not None:
+                raise ValueError("stress batch emitted records after its summary")
+            if row.get("record") == "shadow_stress_batch_summary":
+                summary = row
+                continue
+            fields = ("horizon_blocks", "slippage_bps", "decision_latency_ms")
+            scenario = Scenario(*(evolve.unsigned(row.get(key), key) for key in fields))
+            if scenario not in rows:
+                raise ValueError("unexpected stress batch scenario")
+            rows[scenario].append(row)
+    if summary is None:
+        raise ValueError("missing stress batch summary")
+    results = {
+        scenario: (validate_result(lines, archive, market, refinements, scenario), lines[:-1])
+        for scenario, lines in rows.items()
+    }
+    reference = [tick.origin for tick in next(iter(results.values()))[0]]
+    if any([tick.origin for tick in ticks] != reference for ticks, _ in results.values()):
+        raise ValueError("origin selection changed across batched target policies")
+    observed = sum(row["target_height"] is not None for _, records in results.values() for row in records)
+    quoted = sum(row["target_output_raw"] is not None for _, records in results.values() for row in records)
+    by_target = {(row["origin_height"], row["target_height"])
+                 for _, records in results.values() for row in records if row["target_height"] is not None}
+    quoted_targets = {(row["origin_height"], row["target_height"])
+                      for _, records in results.values() for row in records if row["target_output_raw"] is not None}
+    exact_fields(summary, {
+        "scenarios": len(scenarios), "blocks": len(archive), "candidate_blocks": len(reference),
+        "data_evidence": archive[0].block.evidence, "evidence_scope": "end_of_target_block_shadow",
+        "assessments": observed, "assessment_evaluations": len(by_target),
+        "reprice_evaluations": len(quoted_targets), "reused_assessments": observed - len(by_target),
+        "reused_reprices": quoted - len(quoted_targets), "execution_enabled": False, "realized_pnl": None,
+    })
+    return results, summary
 
 
 def statistics(ticks):

@@ -262,12 +262,29 @@ struct Options {
     U max_backfill = 0;
     U rpc_retries = 0;
     StressOptions stress;
+    std::vector<U> horizons{1, 2, 4};
+    std::vector<U> slippages{50, 200};
+    std::vector<U> latencies{0, 250, 15000};
 };
 
 U option_integer(std::string_view text, U minimum, U maximum) {
     const auto value = parse_amount(text);
     if (value < minimum || value > maximum) throw std::runtime_error("number outside option range");
     return static_cast<U>(value);
+}
+
+std::vector<U> option_numbers(std::string_view text, U minimum, U maximum) {
+    std::vector<U> values;
+    while (true) {
+        const auto comma = text.find(',');
+        const auto number = option_integer(text.substr(0, comma), minimum, maximum);
+        if (values.size() == 64 || std::find(values.begin(), values.end(), number) != values.end()) {
+            throw std::runtime_error("invalid or duplicate scenario value");
+        }
+        values.push_back(number);
+        if (comma == std::string_view::npos) return values;
+        text.remove_prefix(comma + 1);
+    }
 }
 
 Options parse_options(std::span<char*> args) {
@@ -295,9 +312,14 @@ Options parse_options(std::span<char*> args) {
         else if (key == "--horizon-blocks") options.stress.horizon_blocks = static_cast<unsigned>(option_integer(value, 1, 16));
         else if (key == "--slippage-bps") options.stress.slippage_bps = static_cast<unsigned>(option_integer(value, 0, 10000));
         else if (key == "--decision-latency-ms") options.stress.decision_latency_ms = static_cast<I>(option_integer(value, 0, 300000));
+        else if (key == "--horizons") options.horizons = option_numbers(value, 1, 16);
+        else if (key == "--slippages") options.slippages = option_numbers(value, 0, 10000);
+        else if (key == "--latencies") options.latencies = option_numbers(value, 0, 300000);
         else throw std::runtime_error("unknown argument");
     }
-    if ((options.mode == "shadow" || options.mode == "replay" || options.mode == "stress") &&
+    const bool batch = options.mode == "stress-batch";
+    const bool stress = options.mode == "stress" || batch;
+    if ((options.mode == "shadow" || options.mode == "replay" || stress) &&
         (options.config.empty() || options.archive.empty())) {
         throw std::runtime_error("shadow, replay and stress require configuration and archive");
     }
@@ -305,7 +327,13 @@ Options parse_options(std::span<char*> args) {
                                      seen.contains("--decision-latency-ms"))) {
         throw std::runtime_error("stress options require stress mode");
     }
-    if (options.mode == "stress" && seen.contains("--rpc-url")) {
+    if (!batch && (seen.contains("--horizons") || seen.contains("--slippages") || seen.contains("--latencies"))) {
+        throw std::runtime_error("scenario matrix options require stress-batch mode");
+    }
+    if (batch && options.horizons.size() * options.slippages.size() * options.latencies.size() > 64) {
+        throw std::runtime_error("stress-batch permits up to 64 scenarios");
+    }
+    if (stress && seen.contains("--rpc-url")) {
         throw std::runtime_error("stress reads an archive and does not use an RPC endpoint");
     }
     if (options.mode != "shadow" && (seen.contains("--ws-url") || seen.contains("--max-backfill") ||
@@ -396,7 +424,20 @@ void run_stress(const Options& options) {
         const auto config = live_config(options.config);
         std::ifstream input(options.archive, std::ios::binary);
         if (!input) throw std::runtime_error("cannot open stress archive");
-        run_shadow_stress(config, input, std::cout, options.stress);
+        if (options.mode == "stress-batch") {
+            std::vector<StressOptions> scenarios;
+            for (const auto horizon : options.horizons) {
+                for (const auto slippage : options.slippages) {
+                    for (const auto latency : options.latencies) {
+                        scenarios.push_back({static_cast<unsigned>(horizon), static_cast<unsigned>(slippage),
+                                             static_cast<I>(latency)});
+                    }
+                }
+            }
+            run_shadow_stress_batch(config, input, std::cout, scenarios);
+        } else {
+            run_shadow_stress(config, input, std::cout, options.stress);
+        }
     } catch (const std::exception& error) {
         write_shadow_failure(std::cout, ShadowMode::stress, error.what());
         throw;
@@ -441,7 +482,7 @@ int main(int argc, char** argv) {
         const auto options = parse_options({argv + 1, static_cast<std::size_t>(argc - 1)});
         if (options.mode == "shadow" || options.mode == "replay") {
             run_shadow(options);
-        } else if (options.mode == "stress") {
+        } else if (options.mode == "stress" || options.mode == "stress-batch") {
             run_stress(options);
         } else if (options.mode == "stream") {
             Engine engine(offline_config(options.config));

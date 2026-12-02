@@ -26,7 +26,7 @@ h1,h2,h3,p{margin:0}h1{font-size:clamp(28px,3vw,41px);letter-spacing:-.055em;lin
 .chart{margin-top:15px;display:grid;gap:12px}.chart-row{display:grid;grid-template-columns:49px minmax(0,1fr) 61px;gap:10px;align-items:center;width:100%;padding:5px;border:1px solid transparent;border-radius:8px;background:transparent;color:inherit;text-align:left;font-size:14px}.chart-row:hover,.chart-row[aria-pressed=true]{background:#f3f8f6;border-color:#dbeae5}.track{height:13px;overflow:hidden;border-radius:4px;background:#ecf0f3}.bar{height:100%;display:block;background:#0f8069;border-radius:4px}.chart-row[aria-pressed=false] .bar{background:#91bfb3}.percent{text-align:right;font-weight:750;font-variant-numeric:tabular-nums}.chart-note{margin-top:16px;border-top:1px solid #e8edef;padding-top:12px}
 .failures{display:grid;gap:8px;margin-top:13px}.failure{display:grid;grid-template-columns:minmax(96px,1fr) minmax(52px,1fr) 31px;align-items:center;gap:9px;font-size:13px}.failure .track{height:7px}.failure .bar{background:#bd742d}.failure:first-child .bar{background:#0f8069}
 .table-panel{overflow:hidden}.table-head{padding:16px 17px;display:flex;align-items:center;justify-content:space-between;gap:9px;flex-wrap:wrap}.tools{display:flex;align-items:center;gap:8px}.tools select{width:auto}.table-scroll{overflow:auto}table{width:100%;border-collapse:collapse;white-space:nowrap;text-align:left;font-size:14px;line-height:1.4}th{background:#f3f6f7;color:#52616a;font-weight:650}th,td{padding:11px 14px;border-top:1px solid #e6ecef}tbody tr:hover{background:#f7faf9}.numeric{font-variant-numeric:tabular-nums;text-align:right}.pill{display:inline-block;padding:3px 7px;border-radius:6px;color:#294452;background:#e8eef2;font-size:12px;font-weight:700}.pill.survives{color:var(--green);background:var(--mint)}.pill.too_late,.pill.slippage_rejected,.pill.fee_cap_exceeded,.pill.gas_limit_exceeded,.pill.below_min_net{color:var(--orange);background:var(--pale)}.table-foot{display:flex;align-items:center;justify-content:space-between;padding:11px 15px;gap:10px;border-top:1px solid var(--line);font-size:13px;color:var(--muted)}.pager{display:flex;gap:6px}.pager button:disabled{cursor:default}
-.textbutton{border:0;background:none;color:#066c59;font:inherit;text-decoration:underline;text-underline-offset:2px;padding:2px}.view[hidden],dialog:not([open]){display:none}.eff-table{margin-top:14px}.callout{line-height:1.6;margin-top:16px;padding:13px 15px;background:#eff6f3;border:1px solid #d8e9e3;border-radius:10px;font-size:14px;color:#18554a}.footer{margin-top:20px;display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;font-size:13px;color:#596773}
+.textbutton{border:0;background:none;color:#066c59;font:inherit;text-decoration:underline;text-underline-offset:2px;padding:2px}.view[hidden],.controls[hidden],dialog:not([open]){display:none}.eff-table{margin-top:14px}.callout{line-height:1.6;margin-top:16px;padding:13px 15px;background:#eff6f3;border:1px solid #d8e9e3;border-radius:10px;font-size:14px;color:#18554a}.footer{margin-top:20px;display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;font-size:13px;color:#596773}
 dialog{max-width:min(620px, calc(100vw - 26px));width:100%;max-height:90vh;border:1px solid #d9e3e7;border-radius:15px;padding:21px;color:var(--ink);box-shadow:0 20px 70px #11282e33}dialog::backdrop{background:#14262cb0}.drawer-top{display:flex;align-items:center;justify-content:space-between;gap:12px}.detail-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px 17px;margin:16px 0}.detail-grid div{border-top:1px solid var(--line);padding-top:8px}.detail-grid dt{color:var(--muted);font-size:13px}.detail-grid dd{margin:1px 0 0;font-weight:650;overflow-wrap:anywhere}.path-list{padding-left:20px;font-size:13px;overflow-wrap:anywhere}.path-list li+li{margin-top:5px}.source-card{max-width:720px;padding:18px}.source-grid{display:grid;gap:18px}
 @media(max-width:1100px){main{padding:23px 24px}.frame{grid-template-columns:188px minmax(0,1fr)}aside{padding:20px 12px}.failure{grid-template-columns:minmax(88px,1fr) 45px 29px}}
 @media(max-width:850px){.frame{display:block}aside{height:auto;position:static;padding:13px 17px;gap:10px}.brand{padding:0}.brand small,.aside-foot{display:none}nav{display:flex;gap:5px;flex-wrap:wrap}.nav-button{width:auto;padding:7px 10px}.nav-symbol{display:none}main{padding:18px}.top{margin-bottom:16px}.grid{grid-template-columns:1fr}}
@@ -39,10 +39,11 @@ dialog{max-width:min(620px, calc(100vw - 26px));width:100%;max-height:90vh;borde
 <a class="brand" href="#study" aria-label="ArbEngine 工作台"><span class="mark">AE</span><span><strong>ArbEngine</strong><small>Quant Workbench</small></span></a>
 <nav aria-label="工作区">
 <button class="nav-button" data-view="study" aria-current="page"><span class="nav-symbol" aria-hidden="true">▥</span>情景分析</button>
+<button class="nav-button" data-view="strategy"><span class="nav-symbol" aria-hidden="true">▦</span>策略批次</button>
 <button class="nav-button" data-view="efficiency"><span class="nav-symbol" aria-hidden="true">↗</span>报价效率</button>
 <button class="nav-button" data-view="source"><span class="nav-symbol" aria-hidden="true">◈</span>数据与口径</button>
 </nav>
-<div class="aside-foot"><strong>只读研究环境</strong>C++20 · Ethereum V2<br><p>工作台 v0.3.5</p></div>
+<div class="aside-foot"><strong>只读研究环境</strong>C++20 · Ethereum V2<br><p>工作台 v0.3.6</p></div>
 </aside>
 <main>
 <div class="top"><span>研究工作区 / <strong id="breadcrumb">情景分析</strong></span><span class="stamp"><span class="dot"></span><span id="mode-label">离线回放</span></span></div>
@@ -73,6 +74,23 @@ dialog{max-width:min(620px, calc(100vw - 26px));width:100%;max-height:90vh;borde
 </section>
 </section>
 
+<section id="strategy" class="view" hidden>
+<header class="header"><div><h1>策略批次</h1><p class="subtitle">生成候选，在训练段筛选，再用独立留出段检验效益与计算成本。</p></div><button id="generate" class="button primary">生成并验证策略</button></header>
+<div id="strategy-controls" class="panel controls">
+<label>候选数量上限<select id="strategy-limit"><option>8</option><option>12</option><option selected>18</option><option>24</option></select></label>
+<p class="hint">固定评估条件为下一块、50 bps 滑点容忍、250 ms 额外处理延迟。</p>
+</div>
+<p class="status" id="strategy-status" aria-live="polite"></p>
+<div class="metrics" id="strategy-metrics"></div>
+<div class="grid">
+<section class="panel analysis"><h2>留出段结果</h2><p class="hint" id="holdout-context"></p>
+<div class="table-scroll eff-table"><table><thead><tr><th>策略</th><th class="numeric">通过</th><th class="numeric">每百区块模型净额</th><th class="numeric">逐跳报价</th></tr></thead><tbody id="holdout-results"></tbody></table></div></section>
+<section class="panel analysis"><h2>18 组情景共用计算</h2><p class="subtitle" id="batch-work"></p><p class="hint chart-note" id="batch-reprices"></p></section>
+</div>
+<section class="panel analysis"><div class="panel-title"><h2>训练段排行</h2><button id="strategy-export" class="button ghost">导出报告 JSON</button></div><p class="hint">单一冠军和配置基线进入留出段。模型净额相同时对照储备段净额及逐跳报价次数。</p>
+<div class="table-scroll eff-table"><table><thead><tr><th>策略</th><th>代数</th><th class="numeric">每百区块模型净额</th><th class="numeric">通过</th><th class="numeric">逐跳报价</th></tr></thead><tbody id="strategy-ranking"></tbody></table></div></section>
+</section>
+
 <section id="efficiency" class="view" hidden>
 <header class="header"><div><h1>报价效率</h1><p class="subtitle">在同一批回放中对照报价成本与模型净额增量。</p></div></header>
 <div class="metrics" id="eff-metrics"></div>
@@ -101,7 +119,7 @@ const labels = {
   survives: "通过", slippage_rejected: "跌破滑点保护", below_min_net: "低于最小净额",
   fee_cap_exceeded: "超冻结费率", too_late: "超出时间预算", gas_limit_exceeded: "超 Gas 上限", censored_end: "尾部未观察"
 };
-const views = {study: "情景分析", efficiency: "报价效率", source: "数据与口径"};
+const views = {study: "情景分析", strategy:"策略批次", efficiency: "报价效率", source: "数据与口径"};
 const provenance = {
   loopback_fixture:"合成或回环测试",
   endpoint_snapshot:"RPC 端点归档",
@@ -276,6 +294,84 @@ byId("rerun").addEventListener("click", async () => {
   } catch (error) { setStatus(error.message || "本地重算失败。",true); }
   finally {button.disabled=false;}
 });
+const recipeNames = {
+  configured_baseline:"配置基线", low_end:"低手数网格", high_end:"高手数网格", edge_mid_edge:"端点和中点",
+  even_5:"五点等距", configured_grid:"原手数网格", configured_grid_stricter_floor:"提高最小净额",
+  edge_mid_edge_one_refine:"三点网格加细化", even_5_one_refine:"五点网格加细化",
+  survivor_size_quantiles:"通过候选的手数分位", survivor_quantiles_one_refine:"手数分位加细化",
+  strongest_size_neighborhood:"训练最强手数周边", survivor_sizes_stricter_floor:"手数分位加净额门槛"
+};
+const verdictNames = {
+  fixture_shortlist_for_review:"合成归档入围，待审查", endpoint_shortlist_for_review:"端点归档入围，待审查",
+  retain_baseline:"保留基线", reject_unclassified_evidence:"来源未分类",
+  reject_insufficient_holdout_survivors:"留出通过数量不足", reject_holdout_regression:"留出模型净额下降",
+  reject_no_holdout_gain:"留出段未显示增益"
+};
+let strategyReport = data.strategy;
+byId("generate").hidden = !data.live;
+byId("strategy-controls").hidden = !data.live;
+byId("batch-work").textContent = count(data.batch.assessments) + " 次情景评估，通过 " +
+  count(data.batch.assessment_evaluations) + " 次实际评估完成。";
+byId("batch-reprices").textContent = "复用 " + count(data.batch.reused_reprices) +
+  " 次目标路径重报价。批次仅计算一次起始候选。";
+function strategyLabel(policy) {
+  return recipeNames[policy.recipe] || policy.id;
+}
+function drawStrategy() {
+  const metrics = byId("strategy-metrics"); metrics.replaceChildren();
+  const ranking = byId("strategy-ranking"); ranking.replaceChildren();
+  const holdout = byId("holdout-results"); holdout.replaceChildren();
+  byId("strategy-export").disabled = !strategyReport;
+  if (!strategyReport) {
+    byId("strategy-status").textContent = data.live ? "运行一次策略批次以验证当前归档。" : "此导出文件暂无策略批次结果。";
+    return;
+  }
+  const r = strategyReport; const a = r.holdout.baseline.metrics; const b = r.holdout.champion.metrics;
+  const gain = BigInt(b.target_net_per_100_origin_blocks_raw) - BigInt(a.target_net_per_100_origin_blocks_raw);
+  const saving = a.quote_work.leg_quotes ? 100*(1-b.quote_work.leg_quotes/a.quote_work.leg_quotes) : null;
+  byId("strategy-status").textContent = (verdictNames[r.holdout.verdict] || r.holdout.verdict) + " · 研究结果，待人工采用";
+  const values = [
+    ["训练候选",count(r.generation.training_candidates),count(r.generation.outcome_driven_candidates)+" 个由首代结果衍生"],
+    ["留出模型增量",weth(String(gain)),"WETH / 100 个可评估区块"],
+    ["留出逐跳报价节省",saving === null ? "—" : saving.toFixed(1)+"%",count(a.quote_work.leg_quotes)+" 至 "+count(b.quote_work.leg_quotes)+" 次"],
+    ["留出通过",count(b.survives),count(b.observed_origin_blocks)+" 个可评估区块"]
+  ];
+  for (const [label,value,detail] of values) {
+    const card = asText("div","","panel metric");
+    card.append(asText("p",label,"label"),asText("strong",value,"value"),asText("p",detail,"hint")); metrics.append(card);
+  }
+  byId("holdout-context").textContent = r.split.training_blocks + " 块训练 / " + r.split.holdout_blocks +
+    " 块留出 · 一次完整运行 " + (r.batch.wall_ns/1e6).toFixed(0) + " ms";
+  for (const [name,metrics] of [["配置基线",a],["训练冠军",b]]) {
+    const tr = document.createElement("tr"); tr.append(asText("td",name),asText("td",count(metrics.survives),"numeric"),
+      asText("td",weth(metrics.target_net_per_100_origin_blocks_raw)+" WETH","numeric"),asText("td",count(metrics.quote_work.leg_quotes),"numeric"));holdout.append(tr);
+  }
+  for (const row of r.training) {
+    const tr = document.createElement("tr"); const p=row.policy; const m=row.metrics;
+    tr.append(asText("td",strategyLabel(p) + " · " + p.MaxHops + " 跳 · " + p.Sizes.length + " 档"),
+      asText("td",p.generation),asText("td",weth(m.target_net_per_100_origin_blocks_raw),"numeric"),
+      asText("td",count(m.survives),"numeric"),asText("td",count(m.quote_work.leg_quotes),"numeric"));
+    ranking.append(tr);
+  }
+}
+byId("generate").addEventListener("click", async () => {
+  const button = byId("generate");
+  button.disabled = true; byId("strategy-status").textContent = "正在生成训练候选并复核留出段…";
+  try {
+    const response = await fetch("/api/strategies",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({limit:get("strategy-limit")})});
+    const result = await response.json(); if (!response.ok) throw new Error(result.error);
+    strategyReport = result; drawStrategy();
+  } catch (error) { byId("strategy-status").textContent = error.message || "策略批次失败。"; }
+  finally {button.disabled=false;}
+});
+byId("strategy-export").addEventListener("click", () => {
+  if (!strategyReport) return;
+  const url = URL.createObjectURL(new Blob([JSON.stringify(strategyReport,null,2)],{type:"application/json"}));
+  const link = document.createElement("a"); link.href=url; link.download="arbengine-strategy-batch.json";
+  document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url),2000);
+});
+drawStrategy();
 function drawEfficiency() {
   const frontier = data.frontier; const base=frontier.fixed_uncached; const cache=frontier.fixed_cached;
   const main=byId("eff-metrics");

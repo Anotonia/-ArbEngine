@@ -1,0 +1,56 @@
+{
+  "batch_summary": {
+    "assessment_evaluations": 536,
+    "assessments": 3216,
+    "blocks": 240,
+    "candidate_blocks": 180,
+    "data_evidence": "loopback_fixture",
+    "evidence_scope": "end_of_target_block_shadow",
+    "execution_enabled": false,
+    "quote_work": {
+      "cache_hits": 80,
+      "grid_probes": 2000,
+      "leg_quotes": 4000,
+      "refinement_probes": 0
+    },
+    "realized_pnl": null,
+    "record": "shadow_stress_batch_summary",
+    "reprice_evaluations": 460,
+    "reused_assessments": 2680,
+    "reused_reprices": 1700,
+    "scenarios": 18
+  },
+  "medians_ns": {
+    "batched_ns": 113889540,
+    "sequential_ns": 297412791
+  },
+  "method": "interleaved_wall_measurements_including_process_start_and_serialization",
+  "runs": {
+    "batched_ns": [
+      114141325,
+      63867119,
+      63853660,
+      113998053,
+      113889540,
+      118323541,
+      63889102,
+      114112622,
+      63891606
+    ],
+    "sequential_ns": [
+      402313427,
+      299639069,
+      281010652,
+      297834089,
+      297412791,
+      324341796,
+      282211803,
+      281834916,
+      281637153
+    ]
+  },
+  "subprocesses_per_matrix": {
+    "batched": 1,
+    "sequential": 18
+  }
+}

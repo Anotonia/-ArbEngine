@@ -29,7 +29,8 @@ public:
 
     // Returns false for an exact live duplicate. Invalid input makes the session sticky-halted.
     bool ingest(Snapshot snapshot, std::optional<DataEvidence> archived_evidence = std::nullopt,
-                CapturePath capture_path = CapturePath::poll, ShadowDecision* decision_out = nullptr);
+                CapturePath capture_path = CapturePath::poll, ShadowDecision* decision_out = nullptr,
+                QuoteWork* work_out = nullptr);
     const Snapshot& last_snapshot() const { return previous_.value(); }
     bool halted() const noexcept { return halted_; }
 
