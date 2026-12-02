@@ -1,9 +1,11 @@
 """Exercise the browser data and live workbench against the compiled engine."""
+from contextlib import ExitStack, contextmanager
 import json
 from pathlib import Path
 import socket
 import subprocess
 import sys
+import tempfile
 import time
 import unittest
 from urllib.error import HTTPError, URLError
@@ -13,41 +15,53 @@ from urllib.request import ProxyHandler, Request, build_opener
 ROOT = Path(__file__).resolve().parents[1]
 
 
+@contextmanager
+def running_workbench(*launch_args):
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    url = f"http://127.0.0.1:{port}"
+    net = build_opener(ProxyHandler({}))
+    server = subprocess.Popen(
+        [sys.executable, "-m", "console.workbench", "--engine", str(ENGINE), "--port", str(port), *launch_args],
+        cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
+    try:
+        for _ in range(120):
+            try:
+                with net.open(url + "/", timeout=2) as response:
+                    html = response.read().decode()
+                break
+            except URLError:
+                if server.poll() is not None:
+                    raise RuntimeError("workbench failed before readiness")
+                time.sleep(0.025)
+        else:
+            raise TimeoutError("workbench did not reach readiness")
+        yield url, net, html
+    finally:
+        if server.poll() is None:
+            server.terminate()
+            server.wait(timeout=5)
+
+
 class WorkbenchAcceptance(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        with socket.socket() as sock:
-            sock.bind(("127.0.0.1", 0))
-            port = sock.getsockname()[1]
-        cls.url = f"http://127.0.0.1:{port}"
-        cls.net = build_opener(ProxyHandler({}))
-        cls.server = subprocess.Popen(
-            [sys.executable, "-m", "console.workbench", "--engine", str(ENGINE), "--port", str(port)],
-            cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-        )
-        cls.addClassCleanup(cls.stop_server)
-        for _ in range(120):
-            try:
-                cls.html = cls.net.open(cls.url + "/", timeout=2).read().decode()
-                return
-            except URLError:
-                if cls.server.poll() is not None:
-                    raise RuntimeError("workbench failed before readiness")
-                time.sleep(0.025)
-        raise TimeoutError("workbench did not reach readiness")
-
-    @classmethod
-    def stop_server(cls):
-        if cls.server.poll() is None:
-            cls.server.terminate()
-            cls.server.wait(timeout=5)
+        resources = ExitStack()
+        cls.addClassCleanup(resources.close)
+        cls.url, cls.net, cls.html = resources.enter_context(running_workbench())
 
     def test_compact_catalog_preserves_all_outcomes(self):
         data = json.loads(self.html.split('type="application/json">', 1)[1].split("</script>", 1)[0])
         self.assertEqual(len(data["scenarios"]), 18)
         self.assertEqual(len(data["origins"]), 180)
         self.assertEqual(len(data["block_hashes"]), 240)
-        self.assertLess(len(self.html.encode()), 700000)
+        self.assertEqual(len(data["evolution"]["epochs"]), 6)
+        self.assertEqual(data["evolution"]["epochs"][4]["decision"], "fallback_baseline")
+        self.assertTrue(data["evolution_sample"])
+        self.assertFalse(data["evolution_writable"])
+        self.assertLess(len(self.html.encode()), 790000)
         for scenario in data["scenarios"].values():
             self.assertEqual(len(scenario["outcomes"]), 180)
             self.assertFalse(scenario["execution_enabled"])
@@ -76,6 +90,30 @@ class WorkbenchAcceptance(unittest.TestCase):
         self.assertEqual(result["holdout"]["champion"]["metrics"]["quote_work"]["leg_quotes"], 280)
         self.assertFalse(result["activation_enabled"])
         self.assertFalse(result["execution_enabled"])
+
+    def test_evolution_persists_and_can_be_read_after_reload(self):
+        closed = Request(self.url + "/api/evolution", data=b"{}", headers={"Content-Type": "application/json"})
+        with self.assertRaises(HTTPError) as error:
+            self.net.open(closed, timeout=16)
+        self.assertEqual(error.exception.code, 403)
+        with tempfile.TemporaryDirectory() as directory:
+            state = Path(directory) / "evolution.json"
+            with running_workbench("--evolution-state", str(state)) as (url, net, _):
+                endpoint = url + "/api/evolution"
+                with net.open(endpoint, timeout=16) as response:
+                    self.assertIsNone(json.load(response))
+                request = Request(endpoint, data=b"{}", headers={"Content-Type": "application/json"})
+                with net.open(request, timeout=16) as response:
+                    first = json.load(response)
+                self.assertEqual(first["new_epochs"], 4)
+                self.assertFalse(first["execution_enabled"])
+                ledger = state.read_bytes()
+                for refresh in (endpoint, request):
+                    with net.open(refresh, timeout=16) as response:
+                        later = json.load(response)
+                    self.assertEqual(later["new_epochs"], 0)
+                    self.assertEqual(later["epochs"], first["epochs"])
+                self.assertEqual(state.read_bytes(), ledger)
 
     def test_rejects_unexpected_config_and_cross_origin(self):
         params = {"horizon": 1, "slippage": 50, "latency": 250}

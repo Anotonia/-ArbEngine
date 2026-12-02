@@ -1,0 +1,748 @@
+{
+  "activation_enabled": false,
+  "epochs": [
+    {
+      "batch_digest": "94bf088863e3311f6d91a22b7d323c95fc844662c49379674c26f5e9a684deb6",
+      "challenger": "policy-469bccfb31b38cf2",
+      "decision": "pending_confirmation",
+      "digest": "ae9daba48cf0ecd5ecad2b9f643eb4d5e75af2baa1081d7d7221f4e680c52a98",
+      "exploration": "refine",
+      "generation": {
+        "candidate_limit": 18,
+        "exploration": "refine",
+        "incumbent_id": "baseline",
+        "initial_candidates": 14,
+        "outcome_driven_candidates": 4,
+        "ranking": [
+          "modeled_net_per_100_observable_origin_blocks",
+          "episode_modeled_net",
+          "actual_origin_leg_quotes",
+          "deterministic_origin_quote_budget",
+          "baseline_preferring_tie"
+        ],
+        "sizing_bounds_raw": [
+          "10000000000000000",
+          "25000000000000000000"
+        ],
+        "training_candidates": 18
+      },
+      "holdout": {
+        "baseline": {
+          "metrics": {
+            "by_decision": {
+              "below_min_net": 0,
+              "censored_end": 0,
+              "fee_cap_exceeded": 0,
+              "gas_limit_exceeded": 0,
+              "slippage_rejected": 6,
+              "survives": 12,
+              "too_late": 9
+            },
+            "candidate_blocks": 27,
+            "candidate_coverage_bps": 7714,
+            "episode_net_per_100_observed_episodes_raw": "3968763639252584117",
+            "episode_surviving_net_raw": "1150941455383249394",
+            "observed_origin_blocks": 35,
+            "observed_reserve_episodes": 29,
+            "quote_work": {
+              "cache_hits": 12,
+              "grid_probes": 300,
+              "leg_quotes": 600,
+              "origin_leg_quote_budget_per_block": 20,
+              "refinement_probes": 0,
+              "registered_routes": 2,
+              "target_route_reprices": 18
+            },
+            "survival_per_10000_origin_blocks": 3428,
+            "survives": 12,
+            "surviving_target_modeled_net_raw": "1280742068031322209",
+            "target_net_per_100_origin_blocks_raw": "3659263051518063454"
+          },
+          "policy": {
+            "MaxHops": 3,
+            "MinNet": "500000000000000",
+            "SizeRefinements": 0,
+            "Sizes": [
+              "10000000000000000",
+              "100000000000000000",
+              "1000000000000000000",
+              "5000000000000000000",
+              "25000000000000000000"
+            ],
+            "generation": 0,
+            "id": "baseline",
+            "parent": null,
+            "recipe": "configured_baseline"
+          }
+        },
+        "challenger": {
+          "metrics": {
+            "by_decision": {
+              "below_min_net": 0,
+              "censored_end": 0,
+              "fee_cap_exceeded": 0,
+              "gas_limit_exceeded": 0,
+              "slippage_rejected": 6,
+              "survives": 12,
+              "too_late": 9
+            },
+            "candidate_blocks": 27,
+            "candidate_coverage_bps": 7714,
+            "episode_net_per_100_observed_episodes_raw": "3968763639252584117",
+            "episode_surviving_net_raw": "1150941455383249394",
+            "observed_origin_blocks": 35,
+            "observed_reserve_episodes": 29,
+            "quote_work": {
+              "cache_hits": 12,
+              "grid_probes": 60,
+              "leg_quotes": 120,
+              "origin_leg_quote_budget_per_block": 4,
+              "refinement_probes": 0,
+              "registered_routes": 2,
+              "target_route_reprices": 18
+            },
+            "survival_per_10000_origin_blocks": 3428,
+            "survives": 12,
+            "surviving_target_modeled_net_raw": "1280742068031322209",
+            "target_net_per_100_origin_blocks_raw": "3659263051518063454"
+          },
+          "policy": {
+            "MaxHops": 2,
+            "MinNet": "500000000000000",
+            "SizeRefinements": 0,
+            "Sizes": [
+              "25000000000000000000"
+            ],
+            "generation": 2,
+            "id": "policy-469bccfb31b38cf2",
+            "parent": "policy-1b2483012272a6f5",
+            "recipe": "survivor_size_quantiles"
+          }
+        },
+        "incumbent": {
+          "metrics": {
+            "by_decision": {
+              "below_min_net": 0,
+              "censored_end": 0,
+              "fee_cap_exceeded": 0,
+              "gas_limit_exceeded": 0,
+              "slippage_rejected": 6,
+              "survives": 12,
+              "too_late": 9
+            },
+            "candidate_blocks": 27,
+            "candidate_coverage_bps": 7714,
+            "episode_net_per_100_observed_episodes_raw": "3968763639252584117",
+            "episode_surviving_net_raw": "1150941455383249394",
+            "observed_origin_blocks": 35,
+            "observed_reserve_episodes": 29,
+            "quote_work": {
+              "cache_hits": 12,
+              "grid_probes": 300,
+              "leg_quotes": 600,
+              "origin_leg_quote_budget_per_block": 20,
+              "refinement_probes": 0,
+              "registered_routes": 2,
+              "target_route_reprices": 18
+            },
+            "survival_per_10000_origin_blocks": 3428,
+            "survives": 12,
+            "surviving_target_modeled_net_raw": "1280742068031322209",
+            "target_net_per_100_origin_blocks_raw": "3659263051518063454"
+          },
+          "policy": {
+            "MaxHops": 3,
+            "MinNet": "500000000000000",
+            "SizeRefinements": 0,
+            "Sizes": [
+              "10000000000000000",
+              "100000000000000000",
+              "1000000000000000000",
+              "5000000000000000000",
+              "25000000000000000000"
+            ],
+            "generation": 0,
+            "id": "baseline",
+            "parent": null,
+            "recipe": "configured_baseline"
+          }
+        }
+      },
+      "holdout_first_height": 4073,
+      "holdout_last_height": 4108,
+      "incumbent_after": "baseline",
+      "incumbent_before": "baseline",
+      "pending": {
+        "policy_id": "policy-469bccfb31b38cf2",
+        "windows": 1
+      },
+      "prefix_sha256": "b3ee84596a44fd652a32b2884fd2a5828ba4d25dba3295cfe8a3c282c66fe500",
+      "previous_digest": "e161b32a568b0060c3120d2b4e1ab6e302b9ebb5a1e7d55eb05c060cfc4d8714",
+      "round": 1,
+      "slice_sha256": "b3ee84596a44fd652a32b2884fd2a5828ba4d25dba3295cfe8a3c282c66fe500",
+      "train_first_height": 4001,
+      "train_last_height": 4072
+    },
+    {
+      "batch_digest": "1448e65f575290dc4cdc9b03e651ab3ddd7f338c8f51c91d11ce3c36acd15c8c",
+      "challenger": "policy-469bccfb31b38cf2",
+      "decision": "advance_shadow",
+      "digest": "f9c22d6abff6cc5a6d3aab2b5c097acde2be91e79cd6a73f68d97ba318a5141b",
+      "exploration": "refine",
+      "generation": {
+        "candidate_limit": 18,
+        "exploration": "refine",
+        "incumbent_id": "baseline",
+        "initial_candidates": 14,
+        "outcome_driven_candidates": 4,
+        "ranking": [
+          "modeled_net_per_100_observable_origin_blocks",
+          "episode_modeled_net",
+          "actual_origin_leg_quotes",
+          "deterministic_origin_quote_budget",
+          "baseline_preferring_tie"
+        ],
+        "sizing_bounds_raw": [
+          "10000000000000000",
+          "25000000000000000000"
+        ],
+        "training_candidates": 18
+      },
+      "holdout": {
+        "baseline": {
+          "metrics": {
+            "by_decision": {
+              "below_min_net": 0,
+              "censored_end": 0,
+              "fee_cap_exceeded": 0,
+              "gas_limit_exceeded": 0,
+              "slippage_rejected": 6,
+              "survives": 12,
+              "too_late": 9
+            },
+            "candidate_blocks": 27,
+            "candidate_coverage_bps": 7714,
+            "episode_net_per_100_observed_episodes_raw": "3988545770676722048",
+            "episode_surviving_net_raw": "1156678273496249394",
+            "observed_origin_blocks": 35,
+            "observed_reserve_episodes": 29,
+            "quote_work": {
+              "cache_hits": 12,
+              "grid_probes": 300,
+              "leg_quotes": 600,
+              "origin_leg_quote_budget_per_block": 20,
+              "refinement_probes": 0,
+              "registered_routes": 2,
+              "target_route_reprices": 18
+            },
+            "survival_per_10000_origin_blocks": 3428,
+            "survives": 12,
+            "surviving_target_modeled_net_raw": "1288701571686572209",
+            "target_net_per_100_origin_blocks_raw": "3682004490533063454"
+          },
+          "policy": {
+            "MaxHops": 3,
+            "MinNet": "500000000000000",
+            "SizeRefinements": 0,
+            "Sizes": [
+              "10000000000000000",
+              "100000000000000000",
+              "1000000000000000000",
+              "5000000000000000000",
+              "25000000000000000000"
+            ],
+            "generation": 0,
+            "id": "baseline",
+            "parent": null,
+            "recipe": "configured_baseline"
+          }
+        },
+        "challenger": {
+          "metrics": {
+            "by_decision": {
+              "below_min_net": 0,
+              "censored_end": 0,
+              "fee_cap_exceeded": 0,
+              "gas_limit_exceeded": 0,
+              "slippage_rejected": 6,
+              "survives": 12,
+              "too_late": 9
+            },
+            "candidate_blocks": 27,
+            "candidate_coverage_bps": 7714,
+            "episode_net_per_100_observed_episodes_raw": "3988545770676722048",
+            "episode_surviving_net_raw": "1156678273496249394",
+            "observed_origin_blocks": 35,
+            "observed_reserve_episodes": 29,
+            "quote_work": {
+              "cache_hits": 12,
+              "grid_probes": 60,
+              "leg_quotes": 120,
+              "origin_leg_quote_budget_per_block": 4,
+              "refinement_probes": 0,
+              "registered_routes": 2,
+              "target_route_reprices": 18
+            },
+            "survival_per_10000_origin_blocks": 3428,
+            "survives": 12,
+            "surviving_target_modeled_net_raw": "1288701571686572209",
+            "target_net_per_100_origin_blocks_raw": "3682004490533063454"
+          },
+          "policy": {
+            "MaxHops": 2,
+            "MinNet": "500000000000000",
+            "SizeRefinements": 0,
+            "Sizes": [
+              "25000000000000000000"
+            ],
+            "generation": 2,
+            "id": "policy-469bccfb31b38cf2",
+            "parent": "policy-1b2483012272a6f5",
+            "recipe": "survivor_size_quantiles"
+          }
+        },
+        "incumbent": {
+          "metrics": {
+            "by_decision": {
+              "below_min_net": 0,
+              "censored_end": 0,
+              "fee_cap_exceeded": 0,
+              "gas_limit_exceeded": 0,
+              "slippage_rejected": 6,
+              "survives": 12,
+              "too_late": 9
+            },
+            "candidate_blocks": 27,
+            "candidate_coverage_bps": 7714,
+            "episode_net_per_100_observed_episodes_raw": "3988545770676722048",
+            "episode_surviving_net_raw": "1156678273496249394",
+            "observed_origin_blocks": 35,
+            "observed_reserve_episodes": 29,
+            "quote_work": {
+              "cache_hits": 12,
+              "grid_probes": 300,
+              "leg_quotes": 600,
+              "origin_leg_quote_budget_per_block": 20,
+              "refinement_probes": 0,
+              "registered_routes": 2,
+              "target_route_reprices": 18
+            },
+            "survival_per_10000_origin_blocks": 3428,
+            "survives": 12,
+            "surviving_target_modeled_net_raw": "1288701571686572209",
+            "target_net_per_100_origin_blocks_raw": "3682004490533063454"
+          },
+          "policy": {
+            "MaxHops": 3,
+            "MinNet": "500000000000000",
+            "SizeRefinements": 0,
+            "Sizes": [
+              "10000000000000000",
+              "100000000000000000",
+              "1000000000000000000",
+              "5000000000000000000",
+              "25000000000000000000"
+            ],
+            "generation": 0,
+            "id": "baseline",
+            "parent": null,
+            "recipe": "configured_baseline"
+          }
+        }
+      },
+      "holdout_first_height": 4109,
+      "holdout_last_height": 4144,
+      "incumbent_after": "policy-469bccfb31b38cf2",
+      "incumbent_before": "baseline",
+      "pending": null,
+      "prefix_sha256": "4d748ebce53cbe649c42a71aa0d04140f2c2b638868cc2f4739932aa54d4d900",
+      "previous_digest": "ae9daba48cf0ecd5ecad2b9f643eb4d5e75af2baa1081d7d7221f4e680c52a98",
+      "round": 2,
+      "slice_sha256": "3d47b88d4e0515b8fa8d6c3cdd3d29c830ac8f66a6d63b7fa38ed3ef586de7a6",
+      "train_first_height": 4037,
+      "train_last_height": 4108
+    },
+    {
+      "batch_digest": "f9ec8ffe32c5d587d7c4cdc4239feff180541341da652983bcd50e3220f76c04",
+      "challenger": "policy-469bccfb31b38cf2",
+      "decision": "retain_incumbent",
+      "digest": "329c68479aeadb994d518afd17a9f6c2e12bc8515cb020d5be110020c1a99f99",
+      "exploration": "refine",
+      "generation": {
+        "candidate_limit": 18,
+        "exploration": "refine",
+        "incumbent_id": "policy-469bccfb31b38cf2",
+        "initial_candidates": 14,
+        "outcome_driven_candidates": 4,
+        "ranking": [
+          "modeled_net_per_100_observable_origin_blocks",
+          "episode_modeled_net",
+          "actual_origin_leg_quotes",
+          "deterministic_origin_quote_budget",
+          "baseline_preferring_tie"
+        ],
+        "sizing_bounds_raw": [
+          "10000000000000000",
+          "25000000000000000000"
+        ],
+        "training_candidates": 18
+      },
+      "holdout": {
+        "baseline": {
+          "metrics": {
+            "by_decision": {
+              "below_min_net": 0,
+              "censored_end": 0,
+              "fee_cap_exceeded": 0,
+              "gas_limit_exceeded": 0,
+              "slippage_rejected": 6,
+              "survives": 12,
+              "too_late": 9
+            },
+            "candidate_blocks": 27,
+            "candidate_coverage_bps": 7714,
+            "episode_net_per_100_observed_episodes_raw": "4005622973780170324",
+            "episode_surviving_net_raw": "1161630662396249394",
+            "observed_origin_blocks": 35,
+            "observed_reserve_episodes": 29,
+            "quote_work": {
+              "cache_hits": 12,
+              "grid_probes": 300,
+              "leg_quotes": 600,
+              "origin_leg_quote_budget_per_block": 20,
+              "refinement_probes": 0,
+              "registered_routes": 2,
+              "target_route_reprices": 18
+            },
+            "survival_per_10000_origin_blocks": 3428,
+            "survives": 12,
+            "surviving_target_modeled_net_raw": "1295572725133322209",
+            "target_net_per_100_origin_blocks_raw": "3701636357523777740"
+          },
+          "policy": {
+            "MaxHops": 3,
+            "MinNet": "500000000000000",
+            "SizeRefinements": 0,
+            "Sizes": [
+              "10000000000000000",
+              "100000000000000000",
+              "1000000000000000000",
+              "5000000000000000000",
+              "25000000000000000000"
+            ],
+            "generation": 0,
+            "id": "baseline",
+            "parent": null,
+            "recipe": "configured_baseline"
+          }
+        },
+        "challenger": {
+          "metrics": {
+            "by_decision": {
+              "below_min_net": 0,
+              "censored_end": 0,
+              "fee_cap_exceeded": 0,
+              "gas_limit_exceeded": 0,
+              "slippage_rejected": 6,
+              "survives": 12,
+              "too_late": 9
+            },
+            "candidate_blocks": 27,
+            "candidate_coverage_bps": 7714,
+            "episode_net_per_100_observed_episodes_raw": "4005622973780170324",
+            "episode_surviving_net_raw": "1161630662396249394",
+            "observed_origin_blocks": 35,
+            "observed_reserve_episodes": 29,
+            "quote_work": {
+              "cache_hits": 12,
+              "grid_probes": 60,
+              "leg_quotes": 120,
+              "origin_leg_quote_budget_per_block": 4,
+              "refinement_probes": 0,
+              "registered_routes": 2,
+              "target_route_reprices": 18
+            },
+            "survival_per_10000_origin_blocks": 3428,
+            "survives": 12,
+            "surviving_target_modeled_net_raw": "1295572725133322209",
+            "target_net_per_100_origin_blocks_raw": "3701636357523777740"
+          },
+          "policy": {
+            "MaxHops": 2,
+            "MinNet": "500000000000000",
+            "SizeRefinements": 0,
+            "Sizes": [
+              "25000000000000000000"
+            ],
+            "generation": 2,
+            "id": "policy-469bccfb31b38cf2",
+            "parent": "policy-1b2483012272a6f5",
+            "recipe": "survivor_size_quantiles"
+          }
+        },
+        "incumbent": {
+          "metrics": {
+            "by_decision": {
+              "below_min_net": 0,
+              "censored_end": 0,
+              "fee_cap_exceeded": 0,
+              "gas_limit_exceeded": 0,
+              "slippage_rejected": 6,
+              "survives": 12,
+              "too_late": 9
+            },
+            "candidate_blocks": 27,
+            "candidate_coverage_bps": 7714,
+            "episode_net_per_100_observed_episodes_raw": "4005622973780170324",
+            "episode_surviving_net_raw": "1161630662396249394",
+            "observed_origin_blocks": 35,
+            "observed_reserve_episodes": 29,
+            "quote_work": {
+              "cache_hits": 12,
+              "grid_probes": 60,
+              "leg_quotes": 120,
+              "origin_leg_quote_budget_per_block": 4,
+              "refinement_probes": 0,
+              "registered_routes": 2,
+              "target_route_reprices": 18
+            },
+            "survival_per_10000_origin_blocks": 3428,
+            "survives": 12,
+            "surviving_target_modeled_net_raw": "1295572725133322209",
+            "target_net_per_100_origin_blocks_raw": "3701636357523777740"
+          },
+          "policy": {
+            "MaxHops": 2,
+            "MinNet": "500000000000000",
+            "SizeRefinements": 0,
+            "Sizes": [
+              "25000000000000000000"
+            ],
+            "generation": 2,
+            "id": "policy-469bccfb31b38cf2",
+            "parent": "policy-1b2483012272a6f5",
+            "recipe": "survivor_size_quantiles"
+          }
+        }
+      },
+      "holdout_first_height": 4145,
+      "holdout_last_height": 4180,
+      "incumbent_after": "policy-469bccfb31b38cf2",
+      "incumbent_before": "policy-469bccfb31b38cf2",
+      "pending": null,
+      "prefix_sha256": "d5086ae253ac04eddee8ff61218ca493f913d0be4325429c0053589a30cad10e",
+      "previous_digest": "f9c22d6abff6cc5a6d3aab2b5c097acde2be91e79cd6a73f68d97ba318a5141b",
+      "round": 3,
+      "slice_sha256": "dc3fadbe90e2072a66a98aed710cf00f12be70121a5aef5cd0af9626a01f59f8",
+      "train_first_height": 4073,
+      "train_last_height": 4144
+    },
+    {
+      "batch_digest": "965a7d5b6e362d3b98cbe4025d15a9e999e90d906f91f7c127f54de4e2c2a8f8",
+      "challenger": "policy-469bccfb31b38cf2",
+      "decision": "retain_incumbent",
+      "digest": "205e4443526a8df9ca5169c960fda049fbc9ebbecf0412c70549f03b1b1ca0c5",
+      "exploration": "refine",
+      "generation": {
+        "candidate_limit": 18,
+        "exploration": "refine",
+        "incumbent_id": "policy-469bccfb31b38cf2",
+        "initial_candidates": 14,
+        "outcome_driven_candidates": 4,
+        "ranking": [
+          "modeled_net_per_100_observable_origin_blocks",
+          "episode_modeled_net",
+          "actual_origin_leg_quotes",
+          "deterministic_origin_quote_budget",
+          "baseline_preferring_tie"
+        ],
+        "sizing_bounds_raw": [
+          "10000000000000000",
+          "25000000000000000000"
+        ],
+        "training_candidates": 18
+      },
+      "holdout": {
+        "baseline": {
+          "metrics": {
+            "by_decision": {
+              "below_min_net": 0,
+              "censored_end": 0,
+              "fee_cap_exceeded": 0,
+              "gas_limit_exceeded": 0,
+              "slippage_rejected": 6,
+              "survives": 12,
+              "too_late": 9
+            },
+            "candidate_blocks": 27,
+            "candidate_coverage_bps": 7714,
+            "episode_net_per_100_observed_episodes_raw": "4015898236981137813",
+            "episode_surviving_net_raw": "1164610488724529966",
+            "observed_origin_blocks": 35,
+            "observed_reserve_episodes": 29,
+            "quote_work": {
+              "cache_hits": 12,
+              "grid_probes": 300,
+              "leg_quotes": 600,
+              "origin_leg_quote_budget_per_block": 20,
+              "refinement_probes": 0,
+              "registered_routes": 2,
+              "target_route_reprices": 18
+            },
+            "survival_per_10000_origin_blocks": 3428,
+            "survives": 12,
+            "surviving_target_modeled_net_raw": "1298605771743073154",
+            "target_net_per_100_origin_blocks_raw": "3710302204980209011"
+          },
+          "policy": {
+            "MaxHops": 3,
+            "MinNet": "500000000000000",
+            "SizeRefinements": 0,
+            "Sizes": [
+              "10000000000000000",
+              "100000000000000000",
+              "1000000000000000000",
+              "5000000000000000000",
+              "25000000000000000000"
+            ],
+            "generation": 0,
+            "id": "baseline",
+            "parent": null,
+            "recipe": "configured_baseline"
+          }
+        },
+        "challenger": {
+          "metrics": {
+            "by_decision": {
+              "below_min_net": 0,
+              "censored_end": 0,
+              "fee_cap_exceeded": 0,
+              "gas_limit_exceeded": 0,
+              "slippage_rejected": 6,
+              "survives": 12,
+              "too_late": 9
+            },
+            "candidate_blocks": 27,
+            "candidate_coverage_bps": 7714,
+            "episode_net_per_100_observed_episodes_raw": "4015898236981137813",
+            "episode_surviving_net_raw": "1164610488724529966",
+            "observed_origin_blocks": 35,
+            "observed_reserve_episodes": 29,
+            "quote_work": {
+              "cache_hits": 12,
+              "grid_probes": 60,
+              "leg_quotes": 120,
+              "origin_leg_quote_budget_per_block": 4,
+              "refinement_probes": 0,
+              "registered_routes": 2,
+              "target_route_reprices": 18
+            },
+            "survival_per_10000_origin_blocks": 3428,
+            "survives": 12,
+            "surviving_target_modeled_net_raw": "1298605771743073154",
+            "target_net_per_100_origin_blocks_raw": "3710302204980209011"
+          },
+          "policy": {
+            "MaxHops": 2,
+            "MinNet": "500000000000000",
+            "SizeRefinements": 0,
+            "Sizes": [
+              "25000000000000000000"
+            ],
+            "generation": 2,
+            "id": "policy-469bccfb31b38cf2",
+            "parent": "policy-1b2483012272a6f5",
+            "recipe": "survivor_size_quantiles"
+          }
+        },
+        "incumbent": {
+          "metrics": {
+            "by_decision": {
+              "below_min_net": 0,
+              "censored_end": 0,
+              "fee_cap_exceeded": 0,
+              "gas_limit_exceeded": 0,
+              "slippage_rejected": 6,
+              "survives": 12,
+              "too_late": 9
+            },
+            "candidate_blocks": 27,
+            "candidate_coverage_bps": 7714,
+            "episode_net_per_100_observed_episodes_raw": "4015898236981137813",
+            "episode_surviving_net_raw": "1164610488724529966",
+            "observed_origin_blocks": 35,
+            "observed_reserve_episodes": 29,
+            "quote_work": {
+              "cache_hits": 12,
+              "grid_probes": 60,
+              "leg_quotes": 120,
+              "origin_leg_quote_budget_per_block": 4,
+              "refinement_probes": 0,
+              "registered_routes": 2,
+              "target_route_reprices": 18
+            },
+            "survival_per_10000_origin_blocks": 3428,
+            "survives": 12,
+            "surviving_target_modeled_net_raw": "1298605771743073154",
+            "target_net_per_100_origin_blocks_raw": "3710302204980209011"
+          },
+          "policy": {
+            "MaxHops": 2,
+            "MinNet": "500000000000000",
+            "SizeRefinements": 0,
+            "Sizes": [
+              "25000000000000000000"
+            ],
+            "generation": 2,
+            "id": "policy-469bccfb31b38cf2",
+            "parent": "policy-1b2483012272a6f5",
+            "recipe": "survivor_size_quantiles"
+          }
+        }
+      },
+      "holdout_first_height": 4181,
+      "holdout_last_height": 4216,
+      "incumbent_after": "policy-469bccfb31b38cf2",
+      "incumbent_before": "policy-469bccfb31b38cf2",
+      "pending": null,
+      "prefix_sha256": "5c99019de5cb29c8f919b0700000d42ab061ae6ebd4db3d11f13dc2d7ed8dec4",
+      "previous_digest": "329c68479aeadb994d518afd17a9f6c2e12bc8515cb020d5be110020c1a99f99",
+      "round": 4,
+      "slice_sha256": "d7b5fe57d967ad58c0b8b711e4473bbaa9663f348150b9468192dbcb3420518b",
+      "train_first_height": 4109,
+      "train_last_height": 4180
+    }
+  ],
+  "execution_enabled": false,
+  "identity": {
+    "candidate_limit": 18,
+    "config_sha256": "2e691fd62c2e7a2c1270632d6780e6d088bed6f17e62699f6c754f04b323e464",
+    "confirmations_required": 2,
+    "engine_sha256": "86ec2bf85a580fb48dd243cc2adb7284c6aa26ab4c72e5a1d9b297d6b2e6a403",
+    "holdout_blocks": 36,
+    "scenario": {
+      "decision_latency_ms": 250,
+      "horizon_blocks": 1,
+      "slippage_bps": 50
+    },
+    "train_blocks": 72
+  },
+  "incumbent": {
+    "MaxHops": 2,
+    "MinNet": "500000000000000",
+    "SizeRefinements": 0,
+    "Sizes": [
+      "25000000000000000000"
+    ],
+    "generation": 2,
+    "id": "policy-469bccfb31b38cf2",
+    "parent": "policy-1b2483012272a6f5",
+    "recipe": "survivor_size_quantiles"
+  },
+  "new_epochs": 4,
+  "pending": null,
+  "realized_pnl": null,
+  "record": "arb_evolution_loop",
+  "remaining_blocks": 24,
+  "version": 1
+}

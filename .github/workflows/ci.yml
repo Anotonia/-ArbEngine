@@ -59,6 +59,9 @@ jobs:
         run: |
           python3 tests/run_survival_fixture.py build/evidence/survival
           python3 tools/compare_survival.py --engine build/arbengine --config build/evidence/survival/market.json --archive build/evidence/survival/snapshots.jsonl --horizons 1,2,4 --slippage-bps 50,200 --decision-latency-ms 0,250,15000 > build/evidence/survival/paired.json
+      - name: Record rolling evolution and liquidity regression
+        if: matrix.artifact == 'gcc-release'
+        run: python3 tests/run_evolution_fixture.py build/arbengine build/evidence/evolution
       - name: Upload verification evidence
         if: always()
         uses: actions/upload-artifact@v4

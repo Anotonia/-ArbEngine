@@ -1,6 +1,7 @@
 """Build and run the local ArbEngine quantitative workbench."""
 from argparse import ArgumentParser, Namespace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import hashlib
 import io
 import json
 from pathlib import Path
@@ -8,7 +9,7 @@ import subprocess
 from threading import Lock
 from time import perf_counter_ns
 
-from tools import compare_policies, compare_survival, evolve, strategy_batch
+from tools import compare_policies, compare_survival, evolution_loop, evolve, strategy_batch
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -50,11 +51,12 @@ def compact(tick):
 
 
 class Workbench:
-    def __init__(self, engine, config=CONFIG, archive=ARCHIVE):
+    def __init__(self, engine, config=CONFIG, archive=ARCHIVE, evolution_state=None):
         self.engine = engine.resolve(strict=True)
         self.config_path = config.resolve(strict=True)
         self.archive_path = archive.resolve(strict=True)
         self.engine_hash = evolve.sha256(self.engine)
+        self.evolution_state = evolution_state.resolve() if evolution_state else None
         if self.config_path.stat().st_size > evolve.MAX_RECORD_BYTES or self.archive_path.stat().st_size > evolve.MAX_ARCHIVE_BYTES:
             raise ValueError("config or archive exceeds size limit")
         self.config = self.config_path.read_bytes()
@@ -114,6 +116,36 @@ class Workbench:
             max_blocks=2000, workers=2, train_percent=65, timeout=15,
         ))
 
+    def evolution_report(self):
+        if self.evolution_state:
+            if not self.evolution_state.exists():
+                return None
+            self.verify_inputs()
+            state = evolution_loop.load_checkpoint(self.evolution_state)
+            identity = state["identity"]
+            if (identity["engine_sha256"] != self.engine_hash or
+                    identity["config_sha256"] != hashlib.sha256(self.config).hexdigest()):
+                raise ValueError("evolution state does not match the current engine or config")
+            lines = self.archive_path.read_bytes().splitlines(keepends=True)
+            consumed, _, _ = evolution_loop.verify_prefix(state, self.archive, lines)
+            remaining = max(0, len(lines) - identity["train_blocks"] - consumed)
+            return evolution_loop.public_report(state, remaining_blocks=remaining)
+        if self.dataset["built_in"]:
+            return read_json(EVIDENCE / "v0.3.7/drift-report.json")
+        return None
+
+    def advance_evolution(self):
+        if self.evolution_state is None:
+            raise ValueError("evolution requires an operator-selected ledger")
+        self.verify_inputs()
+        report = self.evolution_report()
+        settings = report["identity"] if report else {}
+        return evolution_loop.run(Namespace(
+            engine=self.engine, config=self.config_path, archive=self.archive_path, state=self.evolution_state,
+            train_blocks=settings.get("train_blocks", 72), holdout_blocks=settings.get("holdout_blocks", 36),
+            max_epochs=4, max_candidates=settings.get("candidate_limit", 18), workers=2, timeout=15,
+        ))
+
     def build(self, live):
         self.verify_inputs()
         start = perf_counter_ns()
@@ -142,6 +174,9 @@ class Workbench:
             "scenarios": scenarios,
             "batch": batch,
             "strategy": self.strategies(18) if self.dataset["built_in"] else None,
+            "evolution": self.evolution_report(),
+            "evolution_sample": self.dataset["built_in"] and self.evolution_state is None,
+            "evolution_writable": live and self.evolution_state is not None,
             "origins": origins,
             "outcome_fields": OUTCOME_FIELDS,
             "block_hashes": {row.block.height: row.block.hash for row in self.archive},
@@ -176,6 +211,11 @@ def serve(workbench, port):
         def do_GET(self):
             if not self.authorized_host():
                 return self.reply_json(403, {"error": "本地访问专用。"})
+            if self.path == "/api/evolution" and workbench.evolution_state is not None:
+                try:
+                    return self.reply_json(200, workbench.evolution_report())
+                except (ValueError, RuntimeError, KeyError, OSError):
+                    return self.reply_json(502, {"error": "演化账本校验失败，请检查本地引擎和归档。"})
             if self.path not in ("/", "/index.html"):
                 return self.reply_json(404, {"error": "页面不存在。"})
             self.reply(200, page, "text/html; charset=utf-8")
@@ -184,7 +224,7 @@ def serve(workbench, port):
             origin = self.headers.get("Origin")
             if not self.authorized_host() or origin not in (None, f"http://{self.headers.get('Host')}"):
                 return self.reply_json(403, {"error": "仅允许同源重算。"})
-            if self.path not in ("/api/runs", "/api/strategies"):
+            if self.path not in ("/api/runs", "/api/strategies", "/api/evolution"):
                 return self.reply_json(404, {"error": "接口不存在。"})
             if self.headers.get_content_type() != "application/json":
                 return self.reply_json(415, {"error": "请发送 JSON 参数。"})
@@ -196,6 +236,12 @@ def serve(workbench, port):
                 payload = json.loads(self.rfile.read(length))
                 if self.path == "/api/runs":
                     argument = options(payload)
+                elif self.path == "/api/evolution":
+                    if workbench.evolution_state is None:
+                        return self.reply_json(403, {"error": "启动工作台时需指定本地演化账本。"})
+                    if not isinstance(payload, dict) or payload:
+                        raise ValueError("evolution run accepts no payload fields")
+                    argument = None
                 else:
                     if not isinstance(payload, dict) or set(payload) != {"limit"} or type(payload["limit"]) is not int:
                         raise ValueError("invalid strategy batch")
@@ -207,7 +253,12 @@ def serve(workbench, port):
             if not in_use.acquire(blocking=False):
                 return self.reply_json(429, {"error": "已有重算运行，请稍后重试。"})
             try:
-                result = workbench.run(argument) if self.path == "/api/runs" else workbench.strategies(argument)
+                if self.path == "/api/runs":
+                    result = workbench.run(argument)
+                elif self.path == "/api/strategies":
+                    result = workbench.strategies(argument)
+                else:
+                    result = workbench.advance_evolution()
             except (ValueError, RuntimeError, KeyError, subprocess.SubprocessError, OSError):
                 return self.reply_json(502, {"error": "C++ 重算未通过，请检查本地引擎和归档。"})
             finally:
@@ -225,11 +276,12 @@ def main():
     parser.add_argument("--config", type=Path, help="market config for a verified archive")
     parser.add_argument("--archive", type=Path, help="canonical v1 snapshot archive")
     parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--evolution-state", type=Path, help="local research checkpoint to read or continue")
     parser.add_argument("--export", type=Path, help="write a portable offline HTML with verified results")
     args = parser.parse_args()
     if (args.config is None) != (args.archive is None):
         parser.error("--config and --archive must be supplied together")
-    workbench = Workbench(args.engine, args.config or CONFIG, args.archive or ARCHIVE)
+    workbench = Workbench(args.engine, args.config or CONFIG, args.archive or ARCHIVE, args.evolution_state)
     if args.export:
         args.export.parent.mkdir(parents=True, exist_ok=True)
         args.export.write_bytes(workbench.build(live=False))

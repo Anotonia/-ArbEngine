@@ -1,0 +1,8 @@
+{
+  "initial_4_rounds_ns": 1000747830,
+  "preserved_blocks_before_drift": 216,
+  "resume_2_drift_rounds_ns": 519810456,
+  "scope": "local_cli_wall_including_replay_and_validation",
+  "unchanged_resume_ns": 95767235,
+  "unchanged_rounds_recomputed": 0
+}

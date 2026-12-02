@@ -40,10 +40,11 @@ dialog{max-width:min(620px, calc(100vw - 26px));width:100%;max-height:90vh;borde
 <nav aria-label="工作区">
 <button class="nav-button" data-view="study" aria-current="page"><span class="nav-symbol" aria-hidden="true">▥</span>情景分析</button>
 <button class="nav-button" data-view="strategy"><span class="nav-symbol" aria-hidden="true">▦</span>策略批次</button>
+<button class="nav-button" data-view="evolution"><span class="nav-symbol" aria-hidden="true">▱</span>演化谱系</button>
 <button class="nav-button" data-view="efficiency"><span class="nav-symbol" aria-hidden="true">↗</span>报价效率</button>
 <button class="nav-button" data-view="source"><span class="nav-symbol" aria-hidden="true">◈</span>数据与口径</button>
 </nav>
-<div class="aside-foot"><strong>只读研究环境</strong>C++20 · Ethereum V2<br><p>工作台 v0.3.6</p></div>
+<div class="aside-foot"><strong>只读研究环境</strong>C++20 · Ethereum V2<br><p>工作台 v0.3.7</p></div>
 </aside>
 <main>
 <div class="top"><span>研究工作区 / <strong id="breadcrumb">情景分析</strong></span><span class="stamp"><span class="dot"></span><span id="mode-label">离线回放</span></span></div>
@@ -91,6 +92,14 @@ dialog{max-width:min(620px, calc(100vw - 26px));width:100%;max-height:90vh;borde
 <div class="table-scroll eff-table"><table><thead><tr><th>策略</th><th>代数</th><th class="numeric">每百区块模型净额</th><th class="numeric">通过</th><th class="numeric">逐跳报价</th></tr></thead><tbody id="strategy-ranking"></tbody></table></div></section>
 </section>
 
+<section id="evolution" class="view" hidden>
+<header class="header"><div><h1>演化谱系</h1><p class="subtitle">逐轮复核挑战者，积累独立留出证据，再更新影子研究策略。</p></div><button id="evolution-run" class="button primary">推进下一批窗口</button></header>
+<p class="status" id="evolution-status" aria-live="polite"></p>
+<div class="metrics" id="evolution-metrics"></div>
+<section class="panel analysis"><div class="panel-title"><h2>逐轮决策</h2><button id="evolution-export" class="button ghost">导出谱系 JSON</button></div><p class="hint">同一挑战者需要连续通过两个互不重叠的留出窗口。三列数字依次对照配置基线、当前策略、挑战者。</p>
+<div class="table-scroll eff-table"><table><thead><tr><th>轮次</th><th>留出区块</th><th>决策</th><th>搜索方向</th><th class="numeric">通过数</th><th class="numeric">模型净额（WETH）</th><th class="numeric">逐跳报价</th><th>校验摘要</th></tr></thead><tbody id="evolution-rows"></tbody></table></div></section>
+</section>
+
 <section id="efficiency" class="view" hidden>
 <header class="header"><div><h1>报价效率</h1><p class="subtitle">在同一批回放中对照报价成本与模型净额增量。</p></div></header>
 <div class="metrics" id="eff-metrics"></div>
@@ -119,7 +128,7 @@ const labels = {
   survives: "通过", slippage_rejected: "跌破滑点保护", below_min_net: "低于最小净额",
   fee_cap_exceeded: "超冻结费率", too_late: "超出时间预算", gas_limit_exceeded: "超 Gas 上限", censored_end: "尾部未观察"
 };
-const views = {study: "情景分析", strategy:"策略批次", efficiency: "报价效率", source: "数据与口径"};
+const views = {study: "情景分析", strategy:"策略批次", evolution:"演化谱系", efficiency: "报价效率", source: "数据与口径"};
 const provenance = {
   loopback_fixture:"合成或回环测试",
   endpoint_snapshot:"RPC 端点归档",
@@ -299,7 +308,9 @@ const recipeNames = {
   even_5:"五点等距", configured_grid:"原手数网格", configured_grid_stricter_floor:"提高最小净额",
   edge_mid_edge_one_refine:"三点网格加细化", even_5_one_refine:"五点网格加细化",
   survivor_size_quantiles:"通过候选的手数分位", survivor_quantiles_one_refine:"手数分位加细化",
-  strongest_size_neighborhood:"训练最强手数周边", survivor_sizes_stricter_floor:"手数分位加净额门槛"
+  strongest_size_neighborhood:"训练最强手数周边", survivor_sizes_stricter_floor:"手数分位加净额门槛",
+  incumbent_local_size_bracket:"现任手数邻域", incumbent_full_envelope:"全手数区间",
+  incumbent_alternate_route_depth:"替代路径深度", incumbent_feedback_quartiles:"反馈扩展网格"
 };
 const verdictNames = {
   fixture_shortlist_for_review:"合成归档入围，待审查", endpoint_shortlist_for_review:"端点归档入围，待审查",
@@ -372,6 +383,77 @@ byId("strategy-export").addEventListener("click", () => {
   document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url),2000);
 });
 drawStrategy();
+const evolutionLabels = {
+  pending_confirmation:"待下一窗确认", advance_shadow:"升级影子研究策略", retain_incumbent:"保留当前策略",
+  fallback_baseline:"回退配置基线", pause_no_signal:"无信号，暂停升级", pause_unclassified:"来源未分类",
+  reject_regression:"拒绝退化策略", reject_insufficient_survivors:"通过数量不足", retain_equal:"保留同等策略"
+};
+let evolutionReport = data.evolution;
+byId("evolution-run").hidden = !data.evolution_writable;
+function drawEvolution() {
+  const box = byId("evolution-metrics"); box.replaceChildren();
+  const table = byId("evolution-rows"); table.replaceChildren();
+  byId("evolution-export").disabled = !evolutionReport;
+  if (!evolutionReport) {
+    byId("evolution-status").textContent = data.evolution_writable ? "账本尚无记录，可生成第一批窗口。" : "此工作台未载入演化账本。";
+    return;
+  }
+  const r = evolutionReport;
+  const last = r.epochs.at(-1);
+  byId("evolution-status").textContent = (data.evolution_sample
+    ? "合成复盘 · 第 5 轮注入流动性变化" : "本地演化账本 · " + data.dataset.data_evidence) +
+    " · 影子研究 · " + (last ? evolutionLabels[last.decision] : "等待下一窗口");
+  const source = r.incumbent;
+  const needed = r.identity.confirmations_required;
+  const values = [
+    ["完成轮次",count(r.epochs.length),"每轮 "+r.identity.holdout_blocks+" 个留出区块"],
+    ["当前手数档",count(source.Sizes.length),strategyLabel(source)+" · "+source.MaxHops+" 跳"],
+    ["连续确认",r.pending ? r.pending.windows+" / "+needed : "—",r.pending ? "挑战者仍在观察" : "当前无待确认挑战者"],
+    ["窗口剩余",r.remaining_blocks === null ? "—" : count(r.remaining_blocks),"尚未纳入下一完整留出窗"]
+  ];
+  for (const [label,value,detail] of values) {
+    const card = asText("div","","panel metric");
+    card.append(asText("p",label,"label"),asText("strong",value,"value"),asText("p",detail,"hint")); box.append(card);
+  }
+  for (const epoch of r.epochs) {
+    const tr = document.createElement("tr");
+    const metrics = ["baseline", "incumbent", "challenger"].map(key => epoch.holdout[key].metrics);
+    tr.append(asText("td",epoch.round),asText("td",epoch.holdout_first_height+"–"+epoch.holdout_last_height),
+      asText("td",evolutionLabels[epoch.decision]),asText("td",epoch.exploration === "broaden" ? "扩大探索" : "局部细化"),
+      asText("td",metrics.map(m => count(m.survives)).join(" / "),"numeric"),
+      asText("td",metrics.map(m => weth(m.surviving_target_modeled_net_raw)).join(" / "),"numeric"),
+      asText("td",metrics.map(m => count(m.quote_work.leg_quotes)).join(" / "),"numeric"),
+      asText("td",epoch.digest.slice(0,12)));
+    table.append(tr);
+  }
+}
+byId("evolution-run").addEventListener("click", async () => {
+  const button = byId("evolution-run"); button.disabled = true;
+  byId("evolution-status").textContent = "正在计算尚未使用的留出窗口…";
+  try {
+    const response = await fetch("/api/evolution",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});
+    const report = await response.json(); if (!response.ok) throw new Error(report.error);
+    evolutionReport = report; drawEvolution();
+    if (!report.new_epochs) byId("evolution-status").textContent = "没有新增完整留出窗口。";
+  } catch (error) { byId("evolution-status").textContent = error.message || "演化运行失败。"; }
+  finally {button.disabled = false;}
+});
+byId("evolution-export").addEventListener("click", () => {
+  if (!evolutionReport) return;
+  const url = URL.createObjectURL(new Blob([JSON.stringify(evolutionReport,null,2)],{type:"application/json"}));
+  const link = document.createElement("a"); link.href=url; link.download="arbengine-evolution-lineage.json";
+  document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url),2000);
+});
+drawEvolution();
+if (data.evolution_writable) {
+  const button = byId("evolution-run"); button.disabled = true;
+  fetch("/api/evolution").then(async response => {
+    const report = await response.json(); if (!response.ok) throw new Error(report.error);
+    evolutionReport = report; drawEvolution();
+  }).catch(error => {
+    byId("evolution-status").textContent = error.message || "演化账本读取失败。";
+  }).finally(() => {button.disabled = false;});
+}
 function drawEfficiency() {
   const frontier = data.frontier; const base=frontier.fixed_uncached; const cache=frontier.fixed_cached;
   const main=byId("eff-metrics");

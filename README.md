@@ -122,9 +122,24 @@ The native batch streams all scenarios through one archive read and one origin s
 
 See [v0.3.6 acceptance](evidence/v0.3.6/ACCEPTANCE.md) for reproduction and limits.
 
+## Rolling strategy evolution
+
+The evolution runner preserves the current research policy and generates challengers from earlier outcomes. The default windows use 72 blocks for candidate generation followed by 36 unseen blocks. Each new holdout starts after the previous holdout. The configured baseline, current research policy, and frozen challenger all run on the same holdout.
+
+The same challenger must improve twice in consecutive holdouts. It must preserve modeled net both across all observable origins and across distinct reserve episodes, preserve the number of surviving opportunities, and stay within the current policy's measured quote work. When the current policy's economic results deteriorate against the configured baseline, research reverts to that baseline and the next round explores wider sizes and alternative route depths within the configured envelope.
+
+```sh
+python3 tools/evolution_loop.py --engine build/arbengine --config market.json --archive market-blocks.jsonl --state research-state.json
+python3 -m console.workbench --engine build/arbengine --config market.json --archive market-blocks.jsonl --evolution-state research-state.json
+```
+
+Rerun the CLI after appending a complete window. The runner checks the archived prefix, config, engine, and settings against its local ledger before continuing. Use a fresh checkpoint for a different engine or config. The workbench uses the inputs present at launch, so restart it after the archive grows. Its default evolution tab shows the synthetic regression fixture. Providing a local checkpoint enables the advance button. Order submission and strategy activation are disabled.
+
 ## Delivery evidence
 
 - [Engineering dependencies and gates](docs/DELIVERY.md)
+- [v0.3.7 strategy evolution acceptance](evidence/v0.3.7/ACCEPTANCE.md)
+- [v0.3.6 strategy batch acceptance](evidence/v0.3.6/ACCEPTANCE.md)
 - [v0.3.4-rc.1 acceptance](evidence/v0.3.4/ACCEPTANCE.md)
 - [v0.3.3-rc.1 acceptance](evidence/v0.3.3/ACCEPTANCE.md)
 - [v0.3.2-rc.1 acceptance](evidence/v0.3.2/ACCEPTANCE.md)

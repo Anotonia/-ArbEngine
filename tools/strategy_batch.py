@@ -8,6 +8,7 @@ from dataclasses import dataclass
 import hashlib
 import json
 from pathlib import Path
+import re
 import tempfile
 from time import perf_counter_ns
 
@@ -60,6 +61,51 @@ def quantile(values, numerator, denominator):
     return values[(len(values) - 1) * numerator // denominator]
 
 
+def parse_incumbent(record, baseline, graph):
+    """Reconstruct a previously recorded policy within the current policy envelope."""
+    if record is None:
+        return None
+    fields = {"id", "generation", "recipe", "parent", "Sizes", "MaxHops", "MinNet", "SizeRefinements"}
+    if not isinstance(record, dict) or set(record) != fields:
+        raise ValueError("invalid incumbent policy record")
+    if record["id"] == "baseline":
+        survival.exact_fields(record, baseline.record())
+        return baseline
+
+    raw_sizes = record["Sizes"]
+    if not isinstance(raw_sizes, list) or not 1 <= len(raw_sizes) <= 64:
+        raise ValueError("invalid incumbent size grid")
+    sizes = tuple(paired.amount(size, "incumbent size") for size in raw_sizes)
+    if sizes != tuple(sorted(set(sizes))) or sizes[0] < baseline.sizes[0] or sizes[-1] > baseline.sizes[-1]:
+        raise ValueError("incumbent size grid is outside the configured envelope")
+    hops = evolve.unsigned(record["MaxHops"], "incumbent MaxHops")
+    refinements = evolve.unsigned(record["SizeRefinements"], "incumbent SizeRefinements")
+    floor = paired.amount(record["MinNet"], "incumbent MinNet")
+    if graph.get(hops) is None or refinements > 32 or floor < baseline.floor:
+        raise ValueError("incumbent exceeds route, refinement, or minimum-net limits")
+
+    generation = evolve.unsigned(record["generation"], "incumbent generation")
+    recipe, parent = record["recipe"], record["parent"]
+    if (not 1 <= generation < evolve.MAX_UNSIGNED or not isinstance(recipe, str)
+            or not re.fullmatch(r"[a-z][a-z0-9_]{0,80}", recipe)
+            or not isinstance(parent, str) or not re.fullmatch(r"baseline|policy-[0-9a-f]{16}", parent)):
+        raise ValueError("invalid incumbent lineage")
+    policy = Policy(sizes, hops, floor, refinements, generation, recipe, parent)
+    if policy.id == parent or policy.identity() == baseline.identity():
+        raise ValueError("invalid incumbent identity")
+    survival.exact_fields(record, policy.record())
+    return policy
+
+
+def exploration_mode(feedback):
+    if feedback is None:
+        return None
+    if (not isinstance(feedback, dict) or set(feedback) != {"exploration"}
+            or feedback["exploration"] not in ("broaden", "refine")):
+        raise ValueError("prior feedback must specify broaden or refine exploration")
+    return feedback["exploration"]
+
+
 def initial_population(baseline, allowed_hops):
     low, high = baseline.sizes[0], baseline.sizes[-1]
     roots = (
@@ -79,6 +125,34 @@ def initial_population(baseline, allowed_hops):
                      0, 1, "configured_grid_stricter_floor", baseline.id)
 
 
+def incumbent_population(baseline, incumbent, allowed_hops, exploration):
+    low, high = baseline.sizes[0], baseline.sizes[-1]
+    center = quantile(incumbent.sizes, 1, 2)
+
+    def child(grid, hops, recipe, refinements=0):
+        sizes = tuple(sorted(set(grid)))
+        return Policy(sizes, hops, incumbent.floor, refinements, incumbent.generation + 1, recipe, incumbent.id)
+
+    radius = 10 if exploration == "refine" else 20
+    lower = max(low, center * (100 - radius) // 100)
+    upper = min(high, max(center + 1, center * (100 + radius) // 100))
+    nearby = [
+        child((lower, center, upper), incumbent.hops, "incumbent_local_size_bracket"),
+        child((lower, center), incumbent.hops, "incumbent_lower_size_bracket"),
+        child((center, upper), incumbent.hops, "incumbent_upper_size_bracket"),
+    ]
+    broader = [child((low, center, high), incumbent.hops, "incumbent_full_envelope")]
+    broader.extend(child(incumbent.sizes, hops, "incumbent_alternate_route_depth")
+                   for hops in allowed_hops if hops != incumbent.hops)
+    if exploration == "broaden":
+        quartiles = tuple(low + (high - low) * i // 4 for i in range(5))
+        broader.insert(0, child(quartiles, incumbent.hops, "incumbent_wide_size_quartiles"))
+        return broader + nearby
+    if exploration == "refine" and lower < upper:
+        nearby.insert(1, child((lower, center, upper), incumbent.hops, "incumbent_bracket_one_refine", 1))
+    return nearby + broader
+
+
 def observed_population(baseline, seeds, training_ticks):
     low, high = baseline.sizes[0], baseline.sizes[-1]
     for parent in seeds:
@@ -88,14 +162,15 @@ def observed_population(baseline, seeds, training_ticks):
         sizes = sorted(tick.origin.size for tick in survivors)
         margins = sorted(min(tick.origin.net, tick.target_net) for tick in survivors)
         points = tuple(sorted(set(quantile(sizes, q, 4) for q in (0, 1, 2, 3, 4))))
-        yield Policy(points, parent.hops, parent.floor, 0, 2, "survivor_size_quantiles", parent.id)
+        generation = max(2, parent.generation + 1)
+        yield Policy(points, parent.hops, parent.floor, 0, generation, "survivor_size_quantiles", parent.id)
         if len(points) > 1:
-            yield Policy(points, parent.hops, parent.floor, 1, 2, "survivor_quantiles_one_refine", parent.id)
+            yield Policy(points, parent.hops, parent.floor, 1, generation, "survivor_quantiles_one_refine", parent.id)
         strongest = sorted(survivors, key=lambda tick: (-tick.target_net, tick.origin.index))[0].origin.size
         window = tuple(sorted({max(low, strongest * 3 // 4), strongest, min(high, strongest * 5 // 4)}))
-        yield Policy(window, parent.hops, parent.floor, 0, 2, "strongest_size_neighborhood", parent.id)
+        yield Policy(window, parent.hops, parent.floor, 0, generation, "strongest_size_neighborhood", parent.id)
         stronger_floor = max(parent.floor, quantile(margins, 1, 4))
-        yield Policy(points, parent.hops, stronger_floor, 0, 2, "survivor_sizes_stricter_floor", parent.id)
+        yield Policy(points, parent.hops, stronger_floor, 0, generation, "survivor_sizes_stricter_floor", parent.id)
 
 
 def bounded_population(proposals, seen, allowance):
@@ -209,10 +284,10 @@ def ranking(row):
     )
 
 
-def holdout_verdict(champion, baseline, evidence):
-    before, after = baseline["metrics"], champion["metrics"]
-    if champion["policy"]["id"] == "baseline":
-        return "retain_baseline"
+def holdout_verdict(champion, reference, evidence, retained="retain_baseline"):
+    before, after = reference["metrics"], champion["metrics"]
+    if champion["policy"]["id"] == reference["policy"]["id"]:
+        return retained
     if evidence == "unclassified":
         return "reject_unclassified_evidence"
     if after["survives"] < 2:
@@ -220,15 +295,17 @@ def holdout_verdict(champion, baseline, evidence):
     if (int(after["surviving_target_modeled_net_raw"]) < int(before["surviving_target_modeled_net_raw"])
             or int(after["episode_surviving_net_raw"]) < int(before["episode_surviving_net_raw"])):
         return "reject_holdout_regression"
-    if (ranking(champion)[:3] >= ranking(baseline)[:3]):
+    if ranking(champion)[:3] >= ranking(reference)[:3]:
         return "reject_no_holdout_gain"
     return evolve.SHORTLIST_VERDICTS[evidence]
 
 
 def run(args):
     started = perf_counter_ns()
+    split_override = getattr(args, "split_blocks", None)
+    exploration = exploration_mode(getattr(args, "prior_feedback", None))
     if not (4 <= args.max_candidates <= 32 and 1 <= args.workers <= 4 and 4 <= args.max_blocks <= 10000
-            and 50 <= args.train_percent <= 80 and 1 <= args.timeout <= 120):
+            and (split_override is not None or 50 <= args.train_percent <= 80) and 1 <= args.timeout <= 120):
         raise ValueError("strategy batch limits are out of range")
     binary = args.engine.resolve(strict=True)
     source = args.archive.resolve(strict=True)
@@ -249,9 +326,11 @@ def run(args):
     if graph[market.max_hops] is None:
         raise ValueError("configured baseline exceeds route budget")
     allowed_hops = sorted((hops for hops in graph if graph[hops]), key=lambda hops: (hops != market.max_hops, hops))
+    incumbent = parse_incumbent(getattr(args, "incumbent", None), baseline, graph)
     archive_hash, engine_hash = evolve.sha256(source), evolve.sha256(binary)
     blocks = [row.block for row in survival.read_archive(source, market, args.max_blocks)]
-    split = len(blocks) * args.train_percent // 100
+    split = (len(blocks) * args.train_percent // 100 if split_override is None
+             else evolve.unsigned(split_override, "split_blocks"))
     if split < 3 or len(blocks) - split < 3:
         raise ValueError("each chronological partition requires at least three blocks")
 
@@ -265,7 +344,14 @@ def run(args):
             raise ValueError("archive changed before batch evaluation")
         train_ticks = {}
         training_rows = []
-        seen = {baseline.identity()}
+        configured = [baseline]
+        incumbent_children = []
+        if incumbent is not None:
+            if incumbent.id != baseline.id:
+                configured.append(incumbent)
+            if incumbent.id != baseline.id or exploration == "broaden":
+                incumbent_children = incumbent_population(baseline, incumbent, allowed_hops, exploration)
+        seen = {policy.identity() for policy in configured}
         policy_lookup = {}
         reserve = min(6, max(1, args.max_candidates // 4))
 
@@ -281,8 +367,9 @@ def run(args):
                     policy_lookup[policy.id] = policy
                     training_rows.append(row)
 
-            initial = [baseline, *bounded_population(
-                initial_population(baseline, allowed_hops), seen, args.max_candidates - reserve - 1,
+            proposals = (*incumbent_children, *initial_population(baseline, allowed_hops))
+            initial = [*configured, *bounded_population(
+                proposals, seen, args.max_candidates - reserve - len(configured),
             )]
             evaluate_population(initial)
             seeds = [policy_lookup[row["policy"]["id"]] for row in sorted(training_rows, key=ranking)[:2]]
@@ -293,21 +380,29 @@ def run(args):
         training_rows.sort(key=ranking)
         champion = training_rows[0]
         selected = policy_lookup[champion["policy"]["id"]]
-        baseline_result, _ = evaluate(binary, config, directory, holdout_path, holdout,
-                                      baseline, graph[baseline.hops], args.timeout)
-        champion_result = baseline_result
-        if selected.id != baseline.id:
-            champion_result, _ = evaluate(binary, config, directory, holdout_path, holdout,
-                                          selected, graph[selected.hops], args.timeout)
+        references = {policy.id: policy for policy in (*configured, selected)}
+        measured_holdout = {
+            policy.id: evaluate(binary, config, directory, holdout_path, holdout,
+                                policy, graph[policy.hops], args.timeout)[0]
+            for policy in references.values()
+        }
 
     if evolve.sha256(source) != archive_hash or evolve.sha256(binary) != engine_hash:
         raise ValueError("archive or executable changed during strategy batch")
     evidence = blocks[0].evidence
-    holdout_processes = 1 + (selected.id != baseline.id)
+    baseline_result, champion_result = measured_holdout[baseline.id], measured_holdout[selected.id]
     measured = [row["metrics"]["process_wall_ns"] for row in training_rows]
-    measured.append(baseline_result["metrics"]["process_wall_ns"])
-    if holdout_processes > 1:
-        measured.append(champion_result["metrics"]["process_wall_ns"])
+    measured.extend(row["metrics"]["process_wall_ns"] for row in measured_holdout.values())
+    holdout_report = {
+        "baseline": baseline_result, "champion": champion_result,
+        "verdict": holdout_verdict(champion_result, baseline_result, evidence),
+    }
+    if incumbent is not None:
+        incumbent_result = measured_holdout[incumbent.id]
+        holdout_report.update(
+            incumbent=incumbent_result, baseline_verdict=holdout_report["verdict"],
+            verdict=holdout_verdict(champion_result, incumbent_result, evidence, "retain_incumbent"),
+        )
     return {
         "record": "arb_strategy_batch",
         "version": 1,
@@ -329,15 +424,14 @@ def run(args):
             "sizing_bounds_raw": [str(market.sizes[0]), str(market.sizes[-1])],
             "ranking": ["modeled_net_per_100_observable_origin_blocks", "episode_modeled_net",
                         "actual_origin_leg_quotes", "deterministic_origin_quote_budget", "baseline_preferring_tie"],
+            **({"incumbent_id": incumbent.id, "exploration": exploration} if incumbent is not None else {}),
         },
         "training": training_rows,
         "champion": champion,
-        "holdout": {
-            "baseline": baseline_result, "champion": champion_result,
-            "verdict": holdout_verdict(champion_result, baseline_result, evidence),
-        },
+        "holdout": holdout_report,
         "batch": {
-            "training_processes": len(training_rows), "holdout_processes": holdout_processes,
+            "training_processes": len(training_rows), "holdout_processes": len(measured_holdout),
+            **({"holdout_policy_ids": list(measured_holdout)} if incumbent is not None else {}),
             "training_workers": args.workers, "wall_ns": perf_counter_ns() - started,
             "sum_process_and_validation_wall_ns": sum(measured),
         },
@@ -355,6 +449,7 @@ def main():
     parser.add_argument("--max-blocks", type=int, default=2000)
     parser.add_argument("--workers", type=int, default=2)
     parser.add_argument("--train-percent", type=int, default=65)
+    parser.add_argument("--split-blocks", type=int, help="override training percentage with an exact block count")
     parser.add_argument("--timeout", type=int, default=30)
     try:
         print(json.dumps(run(parser.parse_args()), sort_keys=True))
