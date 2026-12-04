@@ -1,6 +1,6 @@
-# ArbEngine v0.3.4-rc.1
+# ArbEngine v0.3.8
 
-C++20 read-only Ethereum V2 arbitrage research engine. This iteration adds archived stress tests that reprice frozen shadow candidates against later canonical snapshots. The runtime captures block-hash-anchored snapshots and supports bounded HTTP recovery and WebSocket newHeads wakeups. The repository history preserves the imported C++ v0.3.0 at tag `v0.3.0`.
+C++20 read-only Ethereum V2 arbitrage research engine. The runtime captures block-hash-anchored snapshots with bounded HTTP recovery and WebSocket newHeads wakeups. A separate worker evaluates newly completed research windows as the archive grows. Stress replay reprices frozen shadow candidates against later canonical snapshots. The repository preserves the imported C++ baseline at tag `v0.3.0`.
 
 ## Build and verify
 
@@ -55,7 +55,7 @@ Configure `ARBENGINE_WS_URL` to an optional WSS Ethereum newHeads endpoint. HTTP
 
 - `--max-backfill` allows 0–32 missing heights. The reader verifies parent hashes through the current tip, obtains selected reserves at their block hashes, and rechecks the tip before publishing the recovered rows. Capture still enforces the configured `MaxAgeMS`.
 - `--rpc-retries` allows 0–10 consecutive retries for temporary HTTP or transport errors. The next attempt revalidates the chain ID and repeats the read from the last accepted block. The archive never receives an incomplete range from a failed RPC attempt.
-- Live output adds `capture_path` and `shadow_feed` records for backfill, retry, fallback and reconnection. Replay keeps the v1 archive and recomputes the same decision from admitted snapshots. A process restart starts a new archive. Automatic rollback, long outages beyond the age or height caps, and reserve updates from Sync logs remain open.
+- Live output adds `capture_path` and `shadow_feed` records for backfill, retry, fallback and reconnection. Replay keeps the v1 archive and recomputes the same decision from admitted snapshots. The default capture creates a new archive. Explicit `--resume-archive` continues an existing one within the configured age and gap limits.
 
 `core_ns` measures route evaluation and reserve application. `acquisition_ns` measures RPC polling and validation for the admitted block. `observation_age_ms` is measured from the reported block timestamp. Replay uses the original observation time and recomputes the decision. It does not recompute the remote acquisition latency.
 
@@ -135,9 +135,30 @@ python3 -m console.workbench --engine build/arbengine --config market.json --arc
 
 Rerun the CLI after appending a complete window. The runner checks the archived prefix, config, engine, and settings against its local ledger before continuing. Use a fresh checkpoint for a different engine or config. The workbench uses the inputs present at launch, so restart it after the archive grows. Its default evolution tab shows the synthetic regression fixture. Providing a local checkpoint enables the advance button. Order submission and strategy activation are disabled.
 
+### Run evolution alongside shadow capture
+
+Start the research worker in a separate process. It waits for the archive to appear and starts evaluation when a full train and holdout window is available. It copies a verified complete prefix at evaluation time, so capture can keep appending while research runs. The worker resumes its checkpoint on restart and emits JSONL transitions and elapsed times. Use `--once` to process at most one bounded batch.
+
+```sh
+python3 tools/shadow_evolution.py --engine build/arbengine \
+  --config fixtures/ethereum-weth-usdc-v2.json --archive market-blocks.jsonl \
+  --state research-state.json --poll-ms 250
+```
+
+In the capture process, use the normal `--archive` command for a new file and the following form for an existing file. Run both capture commands with the same market configuration. `--blocks` counts newly admitted blocks.
+
+```sh
+./build/arbengine --mode shadow --config fixtures/ethereum-weth-usdc-v2.json \
+  --resume-archive market-blocks.jsonl --blocks 100 --max-backfill 2 --rpc-retries 3 \
+  --timeout-ms 1800000 >> shadow-decisions.jsonl
+```
+
+Resume holds an exclusive writer lock, validates the stored rows and checks the final header and reserves against the configured RPC endpoint. A partial final row, inconsistent anchor, or out-of-policy gap halts capture. The worker waits for a newline before counting a partial row. Replacing the archive halts research. Sealing the next batch detects rewrites of the observed prefix. Each study inherits the existing archive, block and checkpoint limits.
+
 ## Delivery evidence
 
 - [Engineering dependencies and gates](docs/DELIVERY.md)
+- [v0.3.8 shadow evolution acceptance](evidence/v0.3.8/ACCEPTANCE.md)
 - [v0.3.7 strategy evolution acceptance](evidence/v0.3.7/ACCEPTANCE.md)
 - [v0.3.6 strategy batch acceptance](evidence/v0.3.6/ACCEPTANCE.md)
 - [v0.3.4-rc.1 acceptance](evidence/v0.3.4/ACCEPTANCE.md)

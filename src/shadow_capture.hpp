@@ -21,6 +21,6 @@ struct CaptureOptions {
 };
 
 void capture_shadow(RpcSource& source, ShadowSession& session, std::ostream& evidence,
-                    const CaptureOptions& options);
+                    const CaptureOptions& options, U archived_blocks = 0);
 
 }  // namespace arb::live

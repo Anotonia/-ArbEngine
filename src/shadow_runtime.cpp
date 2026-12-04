@@ -11,6 +11,7 @@
 #include <ostream>
 #include <stdexcept>
 #include <string>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -228,7 +229,7 @@ ShadowSession::ShadowSession(const LiveConfig& config, ShadowMode mode, std::ost
     }
 }
 
-void ShadowSession::validate_and_order(Snapshot& snapshot) const {
+void ShadowSession::validate_and_order(Snapshot& snapshot, bool check_live_age) const {
     const auto& block = snapshot.block;
     if (snapshot.chain_id != config_.chain_id) throw std::runtime_error("unexpected shadow chain ID");
     if (block.height == 0 || !nonzero_hash(block.hash) || !nonzero_hash(block.parent_hash) ||
@@ -239,7 +240,7 @@ void ShadowSession::validate_and_order(Snapshot& snapshot) const {
         snapshot.observed_ms - block.timestamp_ms > config_.max_age_ms) {
         throw std::runtime_error("stale or future shadow block");
     }
-    if (mode_ == ShadowMode::live) {
+    if (check_live_age) {
         const auto now = now_ms();
         if (now < snapshot.observed_ms || now - block.timestamp_ms > config_.max_age_ms) {
             throw std::runtime_error("stale or future live shadow observation");
@@ -261,13 +262,13 @@ void ShadowSession::validate_and_order(Snapshot& snapshot) const {
     snapshot.updates = std::move(ordered);
 }
 
-bool ShadowSession::check_continuity(const Snapshot& snapshot) const {
+bool ShadowSession::check_continuity(const Snapshot& snapshot, bool allow_duplicate) const {
     if (!previous_) return true;
     const auto& previous = *previous_;
     const auto& block = snapshot.block;
     if (block.height == previous.block.height && block.hash == previous.block.hash) {
         if (!equal_state(snapshot, previous)) throw std::runtime_error("conflicting duplicate shadow snapshot");
-        if (mode_ != ShadowMode::live) throw std::runtime_error("duplicate shadow archive block");
+        if (!allow_duplicate) throw std::runtime_error("duplicate shadow archive block");
         return false;
     }
     if (block.height <= previous.block.height || block.hash == previous.block.hash) {
@@ -294,6 +295,38 @@ void ShadowSession::seed_engine(const Snapshot& snapshot) {
     engine_.emplace(std::move(engine_config));
 }
 
+U ShadowSession::restore_archive(std::istream& archive, Clock::time_point deadline) {
+    if (mode_ != ShadowMode::live || halted_ || previous_) {
+        throw std::logic_error("archive restore requires a fresh live session");
+    }
+    try {
+        U count = 0;
+        std::unordered_set<std::string> hashes;
+        for (;;) {
+            if (Clock::now() >= deadline) throw std::runtime_error("shadow deadline reached during archive validation");
+            auto row = read_snapshot(archive);
+            if (!row) break;
+            if (row->evidence != data_evidence_) {
+                throw std::runtime_error("resume archive evidence class differs from RPC source");
+            }
+            auto& snapshot = row->snapshot;
+            validate_and_order(snapshot, false);
+            check_continuity(snapshot, false);
+            if (!hashes.insert(snapshot.block.hash).second) {
+                throw std::runtime_error("duplicate hash in resume archive");
+            }
+            previous_ = std::move(snapshot);
+            ++count;
+        }
+        if (!count) throw std::runtime_error("empty resume archive");
+        if (previous_->observed_ms > now_ms()) throw std::runtime_error("future resume archive observation");
+        return count;
+    } catch (...) {
+        halted_ = true;
+        throw;
+    }
+}
+
 bool ShadowSession::ingest(Snapshot snapshot, std::optional<DataEvidence> archived_evidence,
                            CapturePath capture_path, ShadowDecision* decision_out, QuoteWork* work_out) {
     if (halted_) throw std::runtime_error("shadow session halted; restart from a fresh snapshot");
@@ -305,8 +338,9 @@ bool ShadowSession::ingest(Snapshot snapshot, std::optional<DataEvidence> archiv
         if (previous_ && effective_evidence != data_evidence_) {
             throw std::runtime_error("shadow archive evidence class changed");
         }
-        validate_and_order(snapshot);
-        if (!check_continuity(snapshot)) return false;
+        const bool live = mode_ == ShadowMode::live;
+        validate_and_order(snapshot, live);
+        if (!check_continuity(snapshot, live)) return false;
 
         const auto cost = estimate_shadow_cost(config_, snapshot);
         Result analysis{};

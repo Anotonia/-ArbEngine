@@ -4,6 +4,8 @@
 #include "shadow_capture.hpp"
 #include "shadow_stress.hpp"
 
+#include <array>
+#include <cerrno>
 #include <charconv>
 #include <cstdio>
 #include <cstdlib>
@@ -15,6 +17,8 @@
 #include <unordered_set>
 
 #include <fcntl.h>
+#include <sys/file.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 namespace {
@@ -253,6 +257,7 @@ struct Options {
     std::string rpc_url;
     std::string ws_url;
     std::string archive;
+    std::string resume_archive;
     U tokens = 100;
     U events = 10000;
     U hops = 3;
@@ -301,6 +306,7 @@ Options parse_options(std::span<char*> args) {
         else if (key == "--rpc-url") options.rpc_url = value;
         else if (key == "--ws-url") options.ws_url = value;
         else if (key == "--archive") options.archive = value;
+        else if (key == "--resume-archive") options.resume_archive = value;
         else if (key == "--tokens") options.tokens = option_integer(value, 1, 1000);
         else if (key == "--events") options.events = option_integer(value, 1, 1000000);
         else if (key == "--hops") options.hops = option_integer(value, 2, 4);
@@ -319,8 +325,12 @@ Options parse_options(std::span<char*> args) {
     }
     const bool batch = options.mode == "stress-batch";
     const bool stress = options.mode == "stress" || batch;
+    if (seen.contains("--resume-archive") &&
+        (options.mode != "shadow" || seen.contains("--archive") || options.resume_archive.empty())) {
+        throw std::runtime_error("--resume-archive requires shadow mode, a path and no --archive");
+    }
     if ((options.mode == "shadow" || options.mode == "replay" || stress) &&
-        (options.config.empty() || options.archive.empty())) {
+        (options.config.empty() || (options.archive.empty() && options.resume_archive.empty()))) {
         throw std::runtime_error("shadow, replay and stress require configuration and archive");
     }
     if (options.mode != "stress" && (seen.contains("--horizon-blocks") || seen.contains("--slippage-bps") ||
@@ -343,9 +353,59 @@ Options parse_options(std::span<char*> args) {
     return options;
 }
 
+ssize_t read_at(int fd, char* data, std::size_t count, off_t offset) {
+    ssize_t result;
+    do {
+        result = ::pread(fd, data, count, offset);
+    } while (result < 0 && errno == EINTR);
+    return result;
+}
+
+class ArchiveReadBuffer final : public std::streambuf {
+public:
+    ArchiveReadBuffer(int fd, off_t size) : fd_(fd), size_(size) {}
+
+protected:
+    int_type underflow() override {
+        if (offset_ == size_) return traits_type::eof();
+        const auto count = static_cast<std::size_t>(
+            std::min<off_t>(static_cast<off_t>(buffer_.size()), size_ - offset_));
+        const auto read = read_at(fd_, buffer_.data(), count, offset_);
+        if (read <= 0) throw std::runtime_error("resume archive read failed or file changed");
+        offset_ += read;
+        setg(buffer_.data(), buffer_.data(), buffer_.data() + read);
+        return traits_type::to_int_type(*gptr());
+    }
+
+private:
+    int fd_;
+    off_t size_;
+    off_t offset_ = 0;
+    std::array<char, 64 * 1024> buffer_;
+};
+
 class ArchiveBuffer final : public std::streambuf {
 public:
-    explicit ArchiveBuffer(const std::string& path) : file_(open_archive(path)) {}
+    ArchiveBuffer(const std::string& path, bool resume) : file_(open_archive(path, resume)) {}
+
+    U restore(ShadowSession& session, Clock::time_point deadline) {
+        const int fd = ::fileno(file_.get());
+        struct stat before{};
+        if (::fstat(fd, &before) != 0) throw std::runtime_error("cannot inspect resume archive");
+        if (!before.st_size) throw std::runtime_error("empty resume archive");
+        char tail = '\0';
+        if (read_at(fd, &tail, 1, before.st_size - 1) != 1 || tail != '\n') {
+            throw std::runtime_error("resume archive has an incomplete final line");
+        }
+        ArchiveReadBuffer reader(fd, before.st_size);
+        std::istream input(&reader);
+        const auto restored = session.restore_archive(input, deadline);
+        struct stat after{};
+        if (::fstat(fd, &after) != 0 || after.st_size != before.st_size) {
+            throw std::runtime_error("resume archive changed during validation");
+        }
+        return restored;
+    }
 
     void finish() {
         if (std::fclose(file_.release()) != 0) throw std::runtime_error("cannot finalize archive");
@@ -364,21 +424,31 @@ protected:
     int sync() override { return std::fflush(file_.get()) == 0 ? 0 : -1; }
 
 private:
-    static std::FILE* open_archive(const std::string& path) {
-        const int fd = ::open(path.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
-        if (fd < 0) throw std::runtime_error("cannot exclusively create archive");
-        auto* file = ::fdopen(fd, "wb");
+    struct CloseFile {
+        void operator()(std::FILE* file) const noexcept { std::fclose(file); }
+    };
+    using File = std::unique_ptr<std::FILE, CloseFile>;
+
+    static File open_archive(const std::string& path, bool resume) {
+        const int access = resume ? O_RDWR | O_NONBLOCK : O_WRONLY | O_CREAT | O_EXCL;
+        const int fd = ::open(path.c_str(), access | O_APPEND | O_CLOEXEC | O_NOFOLLOW, 0600);
+        if (fd < 0) {
+            throw std::runtime_error(resume ? "cannot open existing resume archive" : "cannot exclusively create archive");
+        }
+        File file(::fdopen(fd, "ab"));
         if (!file) {
             ::close(fd);
             throw std::runtime_error("cannot initialize archive");
         }
+        struct stat status{};
+        if (::fstat(fd, &status) != 0 || !S_ISREG(status.st_mode)) {
+            throw std::runtime_error("archive must be a regular file");
+        }
+        if (::flock(fd, LOCK_EX | LOCK_NB) != 0) throw std::runtime_error("cannot lock archive for writing");
         return file;
     }
 
-    struct CloseFile {
-        void operator()(std::FILE* file) const noexcept { std::fclose(file); }
-    };
-    std::unique_ptr<std::FILE, CloseFile> file_;
+    File file_;
 };
 
 void run_shadow(const Options& options) {
@@ -401,7 +471,8 @@ void run_shadow(const Options& options) {
         const std::string endpoint = options.rpc_url.empty() && endpoint_env ? endpoint_env : options.rpc_url;
         if (endpoint.empty()) throw std::runtime_error("RPC endpoint is required");
         RpcSource rpc(endpoint, config);
-        ArchiveBuffer archive_buffer(options.archive);
+        const bool resume = !options.resume_archive.empty();
+        ArchiveBuffer archive_buffer(resume ? options.resume_archive : options.archive, resume);
         std::ostream archive(&archive_buffer);
         const auto evidence_class = rpc.loopback_fixture() ? DataEvidence::loopback_fixture
                                                           : DataEvidence::endpoint_snapshot;
@@ -409,9 +480,11 @@ void run_shadow(const Options& options) {
         const char* ws_env = std::getenv("ARBENGINE_WS_URL");
         const auto ws_endpoint = options.ws_url.empty() && ws_env ? std::string(ws_env) : options.ws_url;
         const auto deadline = Clock::now() + std::chrono::milliseconds(options.timeout_ms);
+        const auto archived_blocks = resume ? archive_buffer.restore(session, deadline) : 0;
         capture_shadow(rpc, session, std::cout,
                        {options.blocks, std::chrono::milliseconds(options.poll_ms), deadline,
-                        options.max_backfill, options.rpc_retries, config.max_age_ms, ws_endpoint});
+                        options.max_backfill, options.rpc_retries, config.max_age_ms, ws_endpoint},
+                       archived_blocks);
         archive_buffer.finish();
     } catch (const std::exception& error) {
         write_shadow_failure(std::cout, mode, error.what());

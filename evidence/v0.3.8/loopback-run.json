@@ -1,0 +1,72 @@
+{
+  "capture_core_ns": {
+    "max": 71055,
+    "median": 11081.0,
+    "samples": 20
+  },
+  "continuous_worker_events": [
+    {
+      "activation_enabled": false,
+      "complete_blocks": 15,
+      "completed_epochs": 0,
+      "execution_enabled": false,
+      "new_epochs": 0,
+      "next_complete_blocks": 16,
+      "realized_pnl": null,
+      "record": "arb_shadow_evolution",
+      "status": "waiting"
+    },
+    {
+      "activation_enabled": false,
+      "complete_blocks": 16,
+      "completed_epochs": 1,
+      "evaluation_ns": 78914045,
+      "execution_enabled": false,
+      "new_epochs": 1,
+      "next_complete_blocks": 20,
+      "realized_pnl": null,
+      "record": "arb_shadow_evolution",
+      "sealed_archive_bytes": 10480,
+      "snapshot_and_dispatch_ns": 547739,
+      "status": "advanced"
+    },
+    {
+      "activation_enabled": false,
+      "complete_blocks": 17,
+      "completed_epochs": 1,
+      "execution_enabled": false,
+      "new_epochs": 0,
+      "next_complete_blocks": 20,
+      "realized_pnl": null,
+      "record": "arb_shadow_evolution",
+      "status": "caught_up"
+    },
+    {
+      "activation_enabled": false,
+      "complete_blocks": 20,
+      "completed_epochs": 2,
+      "evaluation_ns": 81210848,
+      "execution_enabled": false,
+      "new_epochs": 1,
+      "next_complete_blocks": 24,
+      "realized_pnl": null,
+      "record": "arb_shadow_evolution",
+      "sealed_archive_bytes": 13100,
+      "snapshot_and_dispatch_ns": 349616,
+      "status": "advanced"
+    }
+  ],
+  "data_evidence": "loopback_fixture",
+  "holdouts": [
+    {
+      "decision": "pause_no_signal",
+      "first": 8213,
+      "last": 8216
+    },
+    {
+      "decision": "pause_no_signal",
+      "first": 8217,
+      "last": 8220
+    }
+  ]
+}

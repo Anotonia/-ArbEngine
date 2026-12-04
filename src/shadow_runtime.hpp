@@ -31,12 +31,14 @@ public:
     bool ingest(Snapshot snapshot, std::optional<DataEvidence> archived_evidence = std::nullopt,
                 CapturePath capture_path = CapturePath::poll, ShadowDecision* decision_out = nullptr,
                 QuoteWork* work_out = nullptr);
+    // Validate saved state before live capture. This writes no evidence or archive records.
+    U restore_archive(std::istream& archive, Clock::time_point deadline);
     const Snapshot& last_snapshot() const { return previous_.value(); }
     bool halted() const noexcept { return halted_; }
 
 private:
-    void validate_and_order(Snapshot& snapshot) const;
-    bool check_continuity(const Snapshot& snapshot) const;
+    void validate_and_order(Snapshot& snapshot, bool check_live_age) const;
+    bool check_continuity(const Snapshot& snapshot, bool allow_duplicate) const;
     void seed_engine(const Snapshot& snapshot);
 
     LiveConfig config_;

@@ -37,6 +37,19 @@ bool same_header(const BlockHeader& a, const BlockHeader& b) {
            a.timestamp_ms == b.timestamp_ms && a.base_fee == b.base_fee && a.gas_limit == b.gas_limit;
 }
 
+void verify_archive_anchor(RpcSource& source, const Snapshot& anchor, Clock::time_point deadline) {
+    const auto header = source.header_at(anchor.block.height, deadline);
+    if (!same_header(anchor.block, header)) throw std::runtime_error("resume archive canonical anchor changed");
+    const auto verified = source.snapshot(header, deadline);
+    if (verified.chain_id != anchor.chain_id ||
+        !std::equal(verified.updates.begin(), verified.updates.end(), anchor.updates.begin(), anchor.updates.end(),
+                    [](const Update& a, const Update& b) {
+                        return a.id == b.id && a.ra == b.ra && a.rb == b.rb;
+                    })) {
+        throw std::runtime_error("resume archive pool reserves differ from canonical anchor");
+    }
+}
+
 void validate_link(const BlockHeader& a, const BlockHeader& b) {
     if (b.height <= a.height || b.height - a.height != 1 || b.parent_hash != a.hash || b.hash == a.hash) {
         throw std::runtime_error("shadow chain reorg: parent mismatch");
@@ -177,13 +190,15 @@ private:
 }  // namespace
 
 void capture_shadow(RpcSource& source, ShadowSession& session, std::ostream& evidence,
-                    const CaptureOptions& options) {
+                    const CaptureOptions& options, U archived_blocks) {
     if (!options.blocks || options.poll_interval < Ms{10} || options.max_backfill > 32 ||
         options.rpc_retries > 10 || options.max_age_ms <= 0) {
         throw std::invalid_argument("invalid shadow capture options");
     }
     HeadWakeup wakeup(options, evidence);
     std::optional<BlockHeader> previous;
+    if (archived_blocks) previous = session.last_snapshot().block;
+    bool verify_anchor = archived_blocks != 0;
     U accepted = 0;
     U consecutive_failures = 0;
     bool hinted = false;
@@ -192,6 +207,17 @@ void capture_shadow(RpcSource& source, ShadowSession& session, std::ostream& evi
         const auto started = Clock::now();
         Pending pending;
         try {
+            if (verify_anchor) {
+                verify_archive_anchor(source, session.last_snapshot(), options.deadline);
+                check_deadline(options.deadline);
+                Json::Value details(Json::objectValue);
+                details["existing_blocks"] = Json::UInt64(archived_blocks);
+                details["last_height"] = Json::UInt64(previous->height);
+                details["last_hash"] = previous->hash;
+                emit_feed(evidence, "archive_resumed", std::move(details));
+                verify_anchor = false;
+                consecutive_failures = 0;
+            }
             pending = collect(source, previous, options.blocks - accepted, options);
         } catch (const RpcRetryable& error) {
             if (consecutive_failures >= options.rpc_retries) throw;

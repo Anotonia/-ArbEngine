@@ -63,6 +63,8 @@ check: all
 	$(PYTHON) tests/test_stress_batch.py $(BUILD_DIR)/arbengine
 	$(PYTHON) tests/test_strategy_batch.py $(BUILD_DIR)/arbengine
 	$(PYTHON) tests/test_evolution_loop.py $(BUILD_DIR)/arbengine
+	$(PYTHON) tests/test_shadow_evolution.py $(BUILD_DIR)/arbengine
+	$(PYTHON) tests/test_shadow_evolution_worker.py
 	$(PYTHON) tests/test_workbench.py $(BUILD_DIR)/arbengine
 
 evidence: check

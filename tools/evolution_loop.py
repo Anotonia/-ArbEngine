@@ -202,11 +202,15 @@ def public_report(state, new_epochs=0, remaining_blocks=None):
     }
 
 
-def prepare(args):
+def validate_limits(args):
     if not (12 <= args.train_blocks <= 1000 and 4 <= args.holdout_blocks <= 512 and
             1 <= args.max_epochs <= 16 and 4 <= args.max_candidates <= 32 and 1 <= args.workers <= 4 and
             1 <= args.timeout <= 120):
         raise ValueError("evolution limits are out of range")
+
+
+def prepare(args):
+    validate_limits(args)
     paths = [path.resolve(strict=True) for path in (args.engine, args.config, args.archive)]
     binary, config_file, source = paths
     state_path = args.state.resolve()
@@ -303,8 +307,7 @@ def run(args):
         return public_report(state, completed, max(0, len(lines) - args.train_blocks - consumed))
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+def add_arguments(parser):
     for argument in ("engine", "config", "archive", "state"):
         parser.add_argument("--" + argument, required=True, type=Path)
     parser.add_argument("--train-blocks", type=int, default=72)
@@ -313,6 +316,11 @@ def main():
     parser.add_argument("--max-candidates", type=int, default=18)
     parser.add_argument("--workers", type=int, default=2)
     parser.add_argument("--timeout", type=int, default=30)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    add_arguments(parser)
     try:
         print(json.dumps(run(parser.parse_args()), sort_keys=True))
     except (ValueError, KeyError, TypeError, OSError, RecursionError) as error:
